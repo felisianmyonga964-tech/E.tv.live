@@ -48,9 +48,38 @@ const app = express();
 app.set('trust proxy', 1);
 
 // Basic security headers (no X-Frame-Options to remain compatible with preview iframe)
-app.use((_req, res, next) => {
+app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+
+  // Allow Capacitor Android WebView origins & configured APP_URL to call /api/* and load /uploads/*
+  const origin = req.headers.origin;
+  const appUrlOrigin = (() => {
+    try {
+      return process.env.APP_URL ? new URL(process.env.APP_URL).origin : '';
+    } catch {
+      return '';
+    }
+  })();
+  const isAllowedOrigin = Boolean(
+    origin &&
+      (origin === 'https://localhost' ||
+        origin === 'http://localhost' ||
+        origin === 'capacitor://localhost' ||
+        /^https?:\/\/localhost(:\d+)?$/.test(origin) ||
+        (appUrlOrigin && origin === appUrlOrigin))
+  );
+  if (isAllowedOrigin && origin) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Vary', 'Origin');
+    res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,DELETE,OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+    res.setHeader('Access-Control-Max-Age', '86400');
+  }
+  if (req.method === 'OPTIONS') {
+    res.status(204).end();
+    return;
+  }
   next();
 });
 

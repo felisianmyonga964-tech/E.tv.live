@@ -34,6 +34,8 @@ import {
   requestPushPermission,
 } from '../lib/firebase';
 import { compressImageFile } from '../lib/mediaUtils';
+import { apiUrl, getApiBaseUrl, hasConfiguredBackend, isCapacitorNative, setApiBaseUrl } from '../lib/apiBase';
+import { signaling } from '../lib/wsClient';
 import { AvatarImage, TeamCrest } from './BrandMark';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 
@@ -74,9 +76,20 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const [errorMsg, setErrorMsg] = useState('');
   const [pushStatus, setPushStatus] = useState<string>('default');
   const [showSetupGuide, setShowSetupGuide] = useState(false);
+  const [serverUrlInput, setServerUrlInput] = useState(() => getApiBaseUrl());
+  const [serverSavedMsg, setServerSavedMsg] = useState('');
+  const [testingServer, setTestingServer] = useState(false);
+  const [serverHealth, setServerHealth] = useState<{
+    ok: boolean;
+    aiConfigured?: boolean;
+    turnConfigured?: boolean;
+    wsConnected?: boolean;
+    message?: string;
+  } | null>(null);
   const [community, setCommunity] = useState<UserProfile[]>([]);
   const [followingIds, setFollowingIds] = useState<Set<string>>(new Set());
 
+  const isNative = isCapacitorNative();
   const fileRef = useRef<HTMLInputElement | null>(null);
   const teamLogoFileRef = useRef<HTMLInputElement | null>(null);
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
@@ -193,8 +206,13 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       onProfileUpdated(updated);
       setStatusMsg('Profile na logo ya timu zimehifadhiwa!');
     } catch (err) {
-      setErrorMsg('Could not save profile changes.');
-      handleFirestoreError(err, OperationType.WRITE, `users/${profile.uid}`);
+      const msg = err instanceof Error ? err.message : '';
+      if (msg.toLowerCase().includes('permission') || msg.toLowerCase().includes('missing or insufficient')) {
+        setErrorMsg('Thibitisha email yako kwanza (gusa link kwenye inbox yako kisha bonyeza "Nimethibitisha" juu) ili kuhifadhi.');
+      } else {
+        setErrorMsg('Could not save profile changes. Check your connection and try again.');
+      }
+      console.error('Save profile error:', err);
     } finally {
       setSaving(false);
     }
@@ -248,6 +266,52 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         },
         { merge: true }
       ).catch(() => {});
+    }
+  };
+
+  const handleSaveAndTestServer = async (autoTestOnly = false) => {
+    if (!autoTestOnly) {
+      setApiBaseUrl(serverUrlInput);
+      signaling.reconnectNow();
+      setServerSavedMsg('URL imehifadhiwa — inapima server…');
+    }
+    if (!hasConfiguredBackend()) {
+      setServerSavedMsg('');
+      setServerHealth({
+        ok: false,
+        wsConnected: false,
+        message: 'Weka Server URL (https://...) kisha bonyeza Save & Test.',
+      });
+      return;
+    }
+    setTestingServer(true);
+    try {
+      const res = await fetch(apiUrl('/api/health'));
+      const contentType = res.headers.get('content-type') || '';
+      if (!res.ok || !contentType.includes('application/json')) {
+        throw new Error(`HTTP ${res.status} — hakikisha URL ni sahihi na server iko live.`);
+      }
+      const data = await res.json();
+      setServerHealth({
+        ok: Boolean(data.ok),
+        aiConfigured: Boolean(data.aiConfigured),
+        turnConfigured: Boolean(data.turnConfigured),
+        wsConnected: signaling.connected,
+        message: data.ok ? 'Server imeunganishwa kikamilifu!' : 'Server haikujibu sawa.',
+      });
+      setServerSavedMsg('');
+    } catch (err) {
+      setServerSavedMsg('');
+      setServerHealth({
+        ok: false,
+        wsConnected: signaling.connected,
+        message:
+          err instanceof Error && err.message.includes('HTTP')
+            ? err.message
+            : 'Imeshindwa kufikia server. Angalia URL au mtandao wako.',
+      });
+    } finally {
+      setTestingServer(false);
     }
   };
 
@@ -346,7 +410,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               className="gold-action rounded-xl px-5 py-2.5 text-sm font-extrabold inline-flex items-center gap-2"
             >
               <LogIn className="w-4 h-4" />
-              Sign in with Google
+              {isNative ? 'Ingia / Fungua Akaunti' : 'Sign In'}
             </button>
           )}
         </div>
@@ -540,6 +604,56 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               <strong className="text-yellow-300">Install on iPhone:</strong> Tap Share → Add to Home Screen.
             </div>
           ) : null}
+
+          <div className="rounded-xl bg-slate-950/70 border border-sky-500/30 p-3 space-y-2.5">
+            <div className="text-xs font-bold text-white">APK Backend Server URL</div>
+            <div className="text-[10.5px] text-slate-400 leading-snug">
+              Weka URL ya server yako ya E_ LIVE TV (https://...) ili <strong>AI Assistant</strong>, <strong>Live Streaming</strong>, na <strong>Upload ya picha/video</strong> zifanye kazi ndani ya Android APK.
+            </div>
+            <div className="flex items-center gap-2">
+              <input
+                type="url"
+                value={serverUrlInput}
+                onChange={(e) => {
+                  setServerUrlInput(e.target.value);
+                  setServerSavedMsg('');
+                  setServerHealth(null);
+                }}
+                placeholder="https://your-server.run.app"
+                className="flex-1 min-w-0 rounded-lg bg-slate-900 border border-sky-500/40 px-2.5 py-1.5 text-[11px] text-white focus:outline-none focus:ring-2 focus:ring-yellow-400"
+              />
+              <button
+                type="button"
+                disabled={testingServer}
+                onClick={() => handleSaveAndTestServer(false)}
+                className="blue-action rounded-lg px-3 py-1.5 text-[11px] font-bold shrink-0 disabled:opacity-60"
+              >
+                {testingServer ? 'Testing…' : 'Save & Test'}
+              </button>
+            </div>
+            {serverSavedMsg ? (
+              <div className="text-[10.5px] text-emerald-300 font-semibold">{serverSavedMsg}</div>
+            ) : null}
+            {serverHealth ? (
+              <div
+                className={`rounded-lg border p-2.5 text-[10.5px] space-y-1 ${
+                  serverHealth.ok
+                    ? 'bg-emerald-950/50 border-emerald-400/40 text-emerald-100'
+                    : 'bg-red-950/50 border-red-400/40 text-red-100'
+                }`}
+              >
+                <div className="font-bold">{serverHealth.message}</div>
+                {serverHealth.ok ? (
+                  <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-[10px] opacity-90">
+                    <span>API: OK</span>
+                    <span>AI Gemini: {serverHealth.aiConfigured ? 'OK' : 'Missing Key'}</span>
+                    <span>WebRTC: {serverHealth.turnConfigured ? 'TURN + STUN' : 'STUN Ready'}</span>
+                    <span>Live WS: {serverHealth.wsConnected ? 'Connected' : 'Connecting…'}</span>
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
 
           <button
             type="button"

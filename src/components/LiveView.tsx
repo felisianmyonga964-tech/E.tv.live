@@ -31,7 +31,7 @@ import {
   UserProfile,
 } from '../types';
 import { db } from '../lib/firebase';
-import { apiUrl, wsUrl } from '../lib/apiBase';
+import { apiUrl, hasConfiguredBackend, wsUrl } from '../lib/apiBase';
 import { signaling } from '../lib/wsClient';
 import { AvatarImage, TeamCrest } from './BrandMark';
 import {
@@ -134,14 +134,16 @@ export const LiveView: React.FC<LiveViewProps> = ({
   const activeStreamId = hostedStreamId || watchingStream?.id || null;
 
   useEffect(() => {
-    fetch(apiUrl('/api/rtc-config'))
-      .then((r) => r.json())
-      .then((cfg) => {
-        if (Array.isArray(cfg.iceServers)) {
-          rtcConfigRef.current = { iceServers: cfg.iceServers };
-        }
-      })
-      .catch(() => {});
+    if (hasConfiguredBackend()) {
+      fetch(apiUrl('/api/rtc-config'))
+        .then((r) => (r.ok && (r.headers.get('content-type') || '').includes('application/json') ? r.json() : null))
+        .then((cfg) => {
+          if (cfg && Array.isArray(cfg.iceServers)) {
+            rtcConfigRef.current = { iceServers: cfg.iceServers };
+          }
+        })
+        .catch(() => {});
+    }
 
     window.__onMediaProjectionStatus = (status: string, message?: string) => {
       if (status === 'error' || status === 'denied') {

@@ -46,8 +46,9 @@ import {
 import {
   auth,
   db,
+  refreshCurrentUser,
+  resendVerificationEmail,
   showLocalNotification,
-  signInWithGoogle,
   signOutUser,
   testFirestoreConnection,
 } from './lib/firebase';
@@ -60,6 +61,7 @@ import { ChatView } from './components/ChatView';
 import { ProfileView } from './components/ProfileView';
 import { AIAssistantModal } from './components/AIAssistantModal';
 import { AdminDashboard } from './components/AdminDashboard';
+import { AuthModal } from './components/AuthModal';
 import { useOnlineStatus } from './hooks/usePWAInstall';
 import { formatRelativeTime } from './lib/mediaUtils';
 
@@ -103,6 +105,7 @@ function ELiveTvApp() {
   const [activeTab, setActiveTab] = useState<TabId>('home');
   const [authReady, setAuthReady] = useState(false);
   const [fbUser, setFbUser] = useState<User | null>(null);
+  const [isEmailVerified, setIsEmailVerified] = useState(false);
   const [profile, setProfile] = useState<UserProfile | null>(null);
 
   const [config, setConfig] = useState<AppConfig>(DEFAULT_APP_CONFIG);
@@ -130,6 +133,8 @@ function ELiveTvApp() {
   // Modals & navigation handoff
   const [showAI, setShowAI] = useState(false);
   const [showAdmin, setShowAdmin] = useState(false);
+  const [showAuth, setShowAuth] = useState(false);
+  const [verifyNotice, setVerifyNotice] = useState('');
   const [showNotifPanel, setShowNotifPanel] = useState(false);
   const [showSearchPanel, setShowSearchPanel] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -147,7 +152,7 @@ function ELiveTvApp() {
 
   const isOnline = useOnlineStatus();
   const isAdmin = Boolean(
-    fbUser?.email && fbUser.emailVerified && fbUser.email.toLowerCase() === ADMIN_EMAIL
+    fbUser?.email && isEmailVerified && fbUser.email.toLowerCase() === ADMIN_EMAIL
   );
 
   // Apply 3GB RAM / Data Saver class
@@ -165,6 +170,7 @@ function ELiveTvApp() {
     testFirestoreConnection();
     const unsub = onAuthStateChanged(auth, async (user) => {
       setFbUser(user);
+      setIsEmailVerified(Boolean(user?.emailVerified));
       if (user) {
         try {
           const userDocRef = doc(db, 'users', user.uid);
@@ -376,18 +382,40 @@ function ELiveTvApp() {
     return unsub;
   }, [activeTab, loadPublicData]);
 
-  const handleSignIn = async () => {
+  const handleSignIn = () => {
+    setShowAuth(true);
+  };
+
+  const handleCheckEmailVerified = async () => {
     try {
-      await signInWithGoogle();
-    } catch (err) {
-      console.error('Sign-in failed:', err);
+      const updated = await refreshCurrentUser();
+      if (updated?.emailVerified) {
+        setIsEmailVerified(true);
+        setVerifyNotice('Email imethibitishwa! Sasa unaweza kuhifadhi profile na kupakia picha.');
+        window.setTimeout(() => setVerifyNotice(''), 3500);
+      } else {
+        setVerifyNotice('Bado haijathibitishwa — fungua email yako uguse link ya uthibitisho.');
+      }
+    } catch {
+      setVerifyNotice('Imeshindwa kuangalia uthibitisho. Jaribu tena.');
+    }
+  };
+
+  const handleResendEmailVerification = async () => {
+    try {
+      await resendVerificationEmail();
+      setVerifyNotice('Link mpya imetumwa kwenye email yako.');
+    } catch {
+      setVerifyNotice('Imeshindwa kutuma link. Subiri kidogo ujaribu tena.');
     }
   };
 
   const handleSignOut = async () => {
     await signOutUser();
     setProfile(null);
+    setIsEmailVerified(false);
     setShowAdmin(false);
+    setVerifyNotice('');
   };
 
   const resetUnreadChat = useCallback(() => setUnreadChat(0), []);
@@ -508,6 +536,34 @@ function ELiveTvApp() {
         <div className="bg-amber-600 text-slate-950 text-xs font-bold py-1.5 px-4 flex items-center justify-center gap-2">
           <WifiOff className="w-3.5 h-3.5" />
           Offline Mode — showing cached E_ LIVE TV data
+        </div>
+      ) : null}
+
+      {/* Email Verification Banner (required by Firestore security rules for Email/Password accounts) */}
+      {fbUser && !isEmailVerified ? (
+        <div className="bg-sky-950/95 border-b border-yellow-400/40 text-sky-100 text-[11px] font-semibold py-2 px-3 flex flex-wrap items-center justify-center gap-2">
+          <span>
+            Thibitisha email yako (<strong>{fbUser.email}</strong>) ili kuhifadhi profile na kupakia picha.
+          </span>
+          <button
+            type="button"
+            onClick={handleCheckEmailVerified}
+            className="gold-action rounded-lg px-2.5 py-1 text-[10px] font-extrabold"
+          >
+            Nimethibitisha
+          </button>
+          <button
+            type="button"
+            onClick={handleResendEmailVerification}
+            className="blue-action rounded-lg px-2.5 py-1 text-[10px] font-bold"
+          >
+            Tuma Tena Link
+          </button>
+          {verifyNotice ? <span className="text-[#ffd600]">{verifyNotice}</span> : null}
+        </div>
+      ) : verifyNotice ? (
+        <div className="bg-emerald-900/90 border-b border-emerald-400/40 text-emerald-100 text-[11px] font-bold py-1.5 px-3 text-center">
+          {verifyNotice}
         </div>
       ) : null}
 
@@ -783,12 +839,26 @@ function ELiveTvApp() {
         </div>
       ) : null}
 
+      {/* Auth Modal (Email/Password on APK & Web + Google Sign-In on Web) */}
+      {showAuth ? (
+        <AuthModal
+          onClose={() => setShowAuth(false)}
+          onSuccess={() => {
+            if (auth.currentUser) {
+              setFbUser(auth.currentUser);
+              setIsEmailVerified(Boolean(auth.currentUser.emailVerified));
+            }
+          }}
+        />
+      ) : null}
+
       {/* AI Assistant Modal */}
       <AIAssistantModal
         open={showAI}
         matches={matches}
         standings={standings}
         onClose={() => setShowAI(false)}
+        onOpenSettings={() => setActiveTab('profile')}
       />
 
       {/* Admin Dashboard Modal */}

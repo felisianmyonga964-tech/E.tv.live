@@ -23,7 +23,7 @@ import {
   UserProfile,
 } from '../types';
 import { db } from '../lib/firebase';
-import { apiUrl } from '../lib/apiBase';
+import { apiUrl, hasConfiguredBackend } from '../lib/apiBase';
 import { signaling } from '../lib/wsClient';
 import { TeamCrest } from './BrandMark';
 import { compressImageFile, formatClock } from '../lib/mediaUtils';
@@ -104,8 +104,14 @@ export const MatchDayView: React.FC<MatchDayViewProps> = ({
   const sortedStandings = [...standings].sort((a, b) => a.position - b.position);
 
   const runAiAnalysis = async (match: MatchItem) => {
-    setAnalysisLoading(true);
     setAnalysisError('');
+    if (!hasConfiguredBackend()) {
+      setAnalysisError(
+        'APK haijaunganishwa na server ya AI bado. Weka Server URL kwenye Profile → Settings.'
+      );
+      return;
+    }
+    setAnalysisLoading(true);
     try {
       const res = await fetch(apiUrl('/api/ai/analyze-match'), {
         method: 'POST',
@@ -119,6 +125,10 @@ export const MatchDayView: React.FC<MatchDayViewProps> = ({
           h2hSummary: match.h2hSummary,
         }),
       });
+      const contentType = res.headers.get('content-type') || '';
+      if (!contentType.includes('application/json')) {
+        throw new Error(`Server haijibu AI kwa usahihi (HTTP ${res.status}).`);
+      }
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Analysis failed.');
       setAnalysis(data as MatchAnalysisResult);

@@ -1,7 +1,7 @@
 /**
  * Resolves backend API, upload, and WebSocket URLs across both web deployment
  * (relative same-origin paths) and native Capacitor Android builds (using
- * VITE_API_BASE_URL pointing to the hosted E_ LIVE TV server).
+ * VITE_API_BASE_URL or a user-configured server URL stored in localStorage).
  */
 
 declare global {
@@ -13,11 +13,43 @@ declare global {
   }
 }
 
-const RAW_BASE = (import.meta.env.VITE_API_BASE_URL || '').trim().replace(/\/+$/, '');
+const STORAGE_KEY = 'e_live_tv_api_base';
+const ENV_BASE = (import.meta.env.VITE_API_BASE_URL || '').trim().replace(/\/+$/, '');
+
+function readStoredBase(): string {
+  try {
+    return (localStorage.getItem(STORAGE_KEY) || '').trim().replace(/\/+$/, '');
+  } catch {
+    return '';
+  }
+}
+
+export function getApiBaseUrl(): string {
+  return ENV_BASE || readStoredBase();
+}
+
+export function setApiBaseUrl(url: string): void {
+  const cleaned = url.trim().replace(/\/+$/, '');
+  try {
+    if (!cleaned) {
+      localStorage.removeItem(STORAGE_KEY);
+    } else if (/^https?:\/\//i.test(cleaned)) {
+      localStorage.setItem(STORAGE_KEY, cleaned);
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function hasConfiguredBackend(): boolean {
+  if (!isCapacitorNative()) return true;
+  return Boolean(getApiBaseUrl());
+}
 
 export function isCapacitorNative(): boolean {
   try {
-    return Boolean(window.Capacitor?.isNativePlatform?.());
+    if (window.Capacitor?.isNativePlatform?.()) return true;
+    return window.location.protocol === 'capacitor:';
   } catch {
     return false;
   }
@@ -25,22 +57,25 @@ export function isCapacitorNative(): boolean {
 
 export function apiUrl(path: string): string {
   const normalized = path.startsWith('/') ? path : `/${path}`;
-  if (RAW_BASE) return `${RAW_BASE}${normalized}`;
+  const base = getApiBaseUrl();
+  if (base) return `${base}${normalized}`;
   return normalized;
 }
 
 export function mediaUrl(url?: string | null): string {
   if (!url) return '';
-  if (url.startsWith('/uploads/') && RAW_BASE) {
-    return `${RAW_BASE}${url}`;
+  const base = getApiBaseUrl();
+  if (url.startsWith('/uploads/') && base) {
+    return `${base}${url}`;
   }
   return url;
 }
 
 export function wsUrl(): string {
-  if (RAW_BASE) {
+  const base = getApiBaseUrl();
+  if (base) {
     try {
-      const parsed = new URL(RAW_BASE);
+      const parsed = new URL(base);
       const protocol = parsed.protocol === 'https:' ? 'wss:' : 'ws:';
       return `${protocol}//${parsed.host}/ws`;
     } catch {

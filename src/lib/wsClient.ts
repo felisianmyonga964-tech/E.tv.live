@@ -1,4 +1,4 @@
-import { wsUrl } from './apiBase';
+import { hasConfiguredBackend, wsUrl } from './apiBase';
 
 type WsListener = (payload: Record<string, any>) => void;
 
@@ -11,7 +11,31 @@ class SignalingClient {
   public peerId: string | null = null;
   public connected = false;
 
+  reconnectNow() {
+    if (this.reconnectTimer !== null) {
+      window.clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+    }
+    if (this.ws) {
+      try {
+        this.ws.onclose = null;
+        this.ws.close();
+      } catch {
+        // ignore
+      }
+      this.ws = null;
+    }
+    this.connected = false;
+    this.emit({ type: 'ws:status', connected: false });
+    this.connect();
+  }
+
   connect() {
+    if (!hasConfiguredBackend()) {
+      this.connected = false;
+      this.emit({ type: 'ws:status', connected: false });
+      return;
+    }
     if (this.ws && (this.ws.readyState === WebSocket.OPEN || this.ws.readyState === WebSocket.CONNECTING)) {
       return;
     }

@@ -1,13 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Bot, Send, X } from 'lucide-react';
 import { MatchItem, StandingRow } from '../types';
-import { apiUrl } from '../lib/apiBase';
+import { apiUrl, hasConfiguredBackend } from '../lib/apiBase';
 
 interface AIAssistantModalProps {
   open: boolean;
   matches: MatchItem[];
   standings: StandingRow[];
   onClose: () => void;
+  onOpenSettings?: () => void;
 }
 
 interface AiMessage {
@@ -27,6 +28,7 @@ export const AIAssistantModal: React.FC<AIAssistantModalProps> = ({
   matches,
   standings,
   onClose,
+  onOpenSettings,
 }) => {
   const [messages, setMessages] = useState<AiMessage[]>([
     {
@@ -63,6 +65,13 @@ export const AIAssistantModal: React.FC<AIAssistantModalProps> = ({
     const history = messages.slice(-6);
     setMessages((prev) => [...prev, { role: 'user', text: trimmed }]);
     setInput('');
+    if (!hasConfiguredBackend()) {
+      setError(
+        'APK haijaunganishwa na server ya AI bado. Nenda Profile → Settings → APK Backend Server URL uweke URL ya server yako (https://...).'
+      );
+      return;
+    }
+
     setLoading(true);
 
     try {
@@ -75,11 +84,24 @@ export const AIAssistantModal: React.FC<AIAssistantModalProps> = ({
           context: contextSummary,
         }),
       });
+      const contentType = res.headers.get('content-type') || '';
+      if (!contentType.includes('application/json')) {
+        throw new Error(
+          `Server haijibu AI kwa usahihi (HTTP ${res.status}). Hakikisha Server URL kwenye Profile → Settings ni sahihi.`
+        );
+      }
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'AI service returned an error.');
       setMessages((prev) => [...prev, { role: 'assistant', text: data.reply }]);
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Unable to reach AI Assistant.');
+      const raw = err instanceof Error ? err.message : '';
+      if (raw.toLowerCase().includes('failed to fetch')) {
+        setError(
+          'Imeshindwa kufikia server ya AI. Hakikisha intaneti ipo na APK Backend Server URL kwenye Profile → Settings ni sahihi.'
+        );
+      } else {
+        setError(raw || 'Unable to reach AI Assistant.');
+      }
     } finally {
       setLoading(false);
     }
@@ -133,8 +155,20 @@ export const AIAssistantModal: React.FC<AIAssistantModalProps> = ({
           ) : null}
 
           {error ? (
-            <div className="rounded-xl border border-red-500/40 bg-red-950/60 p-3 text-xs text-red-200">
-              {error}
+            <div className="rounded-xl border border-red-500/40 bg-red-950/60 p-3 text-xs text-red-200 space-y-2">
+              <p>{error}</p>
+              {onOpenSettings && error.includes('Server URL') ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onOpenSettings();
+                  }}
+                  className="gold-action rounded-lg px-3 py-1.5 text-[11px] font-extrabold"
+                >
+                  Fungua Server Settings
+                </button>
+              ) : null}
             </div>
           ) : null}
 
