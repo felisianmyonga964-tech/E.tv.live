@@ -1,5 +1,5 @@
-import React, { Component, useCallback, useEffect, useState } from 'react';
-import { onAuthStateChanged, User } from 'firebase/auth';
+import React, { Component, useCallback, useEffect, useRef, useState } from 'react';
+import { onAuthStateChanged, signInAnonymously, User } from 'firebase/auth';
 import {
   collection,
   doc,
@@ -154,6 +154,7 @@ function ELiveTvApp() {
   const isAdmin = Boolean(
     fbUser?.email && isEmailVerified && fbUser.email.toLowerCase() === ADMIN_EMAIL
   );
+  const autoAuthAttemptedRef = useRef(false);
 
   // Apply 3GB RAM / Data Saver class
   useEffect(() => {
@@ -165,10 +166,19 @@ function ELiveTvApp() {
     }
   }, [dataSaver]);
 
-  // Boot Firestore connection check & Auth listener
+  // Boot Firestore connection check & Auth listener (auto-enter silently for regular players)
   useEffect(() => {
     testFirestoreConnection();
     const unsub = onAuthStateChanged(auth, async (user) => {
+      if (!user && !autoAuthAttemptedRef.current) {
+        autoAuthAttemptedRef.current = true;
+        try {
+          await signInAnonymously(auth);
+          return;
+        } catch {
+          // Fall through cleanly if Anonymous Auth is disabled or offline
+        }
+      }
       setFbUser(user);
       setIsEmailVerified(Boolean(user?.emailVerified));
       if (user) {
@@ -184,12 +194,13 @@ function ELiveTvApp() {
               userAvatar: p.photoUrl || '',
             });
           } else {
+            const shortCode = user.uid.slice(0, 4).toUpperCase();
             const defaultUsername = (user.email?.split('@')[0] || `player_${user.uid.slice(0, 6)}`)
               .replace(/[^a-zA-Z0-9_.-]/g, '')
               .slice(0, 28);
             const created: UserProfile = {
               uid: user.uid,
-              displayName: user.displayName || defaultUsername,
+              displayName: user.displayName || (user.email ? defaultUsername : `Player ${shortCode}`),
               username: defaultUsername,
               bio: 'Playing live on E_ LIVE TV',
               photoUrl: user.photoURL || '',
@@ -197,12 +208,12 @@ function ELiveTvApp() {
               followersCount: 0,
               followingCount: 0,
             };
-            if (user.emailVerified) {
-              await setDoc(userDocRef, { ...created, updatedAt: serverTimestamp() }).catch(() => {});
+            await setDoc(userDocRef, { ...created, updatedAt: serverTimestamp() }).catch(() => {});
+            if (user.email) {
               await setDoc(
                 doc(db, 'users', user.uid, 'private', 'info'),
                 {
-                  email: user.email || '',
+                  email: user.email,
                   dataSaver,
                   notificationsEnabled: false,
                   updatedAt: serverTimestamp(),
@@ -382,8 +393,21 @@ function ELiveTvApp() {
     return unsub;
   }, [activeTab, loadPublicData]);
 
-  const handleSignIn = () => {
-    setShowAuth(true);
+  const handleSignIn = async () => {
+    if (auth.currentUser) return;
+    try {
+      await signInAnonymously(auth);
+    } catch {
+      setShowAuth(true);
+    }
+  };
+
+  const handleOpenAdmin = () => {
+    if (isAdmin) {
+      setShowAdmin(true);
+    } else {
+      setShowAuth(true);
+    }
   };
 
   const handleCheckEmailVerified = async () => {
@@ -416,6 +440,12 @@ function ELiveTvApp() {
     setIsEmailVerified(false);
     setShowAdmin(false);
     setVerifyNotice('');
+    // Return smoothly to a regular player session with zero login screen
+    try {
+      await signInAnonymously(auth);
+    } catch {
+      // ignore if offline
+    }
   };
 
   const resetUnreadChat = useCallback(() => setUnreadChat(0), []);
@@ -539,8 +569,8 @@ function ELiveTvApp() {
         </div>
       ) : null}
 
-      {/* Email Verification Banner (required by Firestore security rules for Email/Password accounts) */}
-      {fbUser && !isEmailVerified ? (
+      {/* Email Verification Banner (only for non-anonymous email/admin accounts) */}
+      {fbUser && !fbUser.isAnonymous && fbUser.email && !isEmailVerified ? (
         <div className="bg-sky-950/95 border-b border-yellow-400/40 text-sky-100 text-[11px] font-semibold py-2 px-3 flex flex-wrap items-center justify-center gap-2">
           <span>
             Thibitisha email yako (<strong>{fbUser.email}</strong>) ili kuhifadhi profile na kupakia picha.
@@ -663,7 +693,7 @@ function ELiveTvApp() {
             onSignIn={handleSignIn}
             onSignOut={handleSignOut}
             onProfileUpdated={setProfile}
-            onOpenAdmin={() => setShowAdmin(true)}
+            onOpenAdmin={handleOpenAdmin}
           />
         ) : null}
       </main>
@@ -839,7 +869,7 @@ function ELiveTvApp() {
         </div>
       ) : null}
 
-      {/* Auth Modal (Email/Password on APK & Web + Google Sign-In on Web) */}
+      {/* Admin Login Modal (regular players enter automatically without signing up) */}
       {showAuth ? (
         <AuthModal
           onClose={() => setShowAuth(false)}
@@ -847,6 +877,13 @@ function ELiveTvApp() {
             if (auth.currentUser) {
               setFbUser(auth.currentUser);
               setIsEmailVerified(Boolean(auth.currentUser.emailVerified));
+              if (
+                auth.currentUser.email &&
+                auth.currentUser.emailVerified &&
+                auth.currentUser.email.toLowerCase() === ADMIN_EMAIL
+              ) {
+                setShowAdmin(true);
+              }
             }
           }}
         />

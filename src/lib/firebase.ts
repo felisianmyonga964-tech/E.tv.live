@@ -5,6 +5,7 @@ import {
   GoogleAuthProvider,
   sendEmailVerification,
   sendPasswordResetEmail,
+  signInAnonymously,
   signInWithEmailAndPassword,
   signInWithPopup,
   signOut,
@@ -112,7 +113,8 @@ export function getFirebaseAuthErrorMessage(err: unknown): string {
     case 'auth/weak-password':
       return 'Nenosiri linapaswa kuwa na herufi/namba angalau 6.';
     case 'auth/operation-not-allowed':
-      return 'Email/Password login haijawashwa kwenye Firebase Console (Authentication → Sign-in method → Email/Password → Enable).';
+    case 'auth/admin-restricted-operation':
+      return 'Kuingia haraka (Anonymous) haijawashwa kwenye Firebase Console (Authentication → Sign-in method → Anonymous → Enable).';
     case 'auth/popup-blocked':
     case 'auth/popup-closed-by-user':
       return 'Dirisha la Google Sign-In lilifungwa. Jaribu tena au tumia Email & Password.';
@@ -138,6 +140,16 @@ export async function signInWithGoogle(): Promise<User> {
     );
   }
   const result = await signInWithPopup(auth, googleProvider);
+  return result.user;
+}
+
+export async function signInQuickWithName(displayName: string): Promise<User> {
+  const cleanName = displayName.trim().slice(0, 40);
+  if (!cleanName || cleanName.length < 2) {
+    throw new Error('Andika jina lako (angalau herufi 2).');
+  }
+  const result = await signInAnonymously(auth);
+  await updateProfile(result.user, { displayName: cleanName }).catch(() => {});
   return result.user;
 }
 

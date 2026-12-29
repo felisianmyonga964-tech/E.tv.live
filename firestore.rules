@@ -253,12 +253,12 @@ service cloud.firestore {
     match /users/{userId} {
       allow get: if isValidId(userId);
       allow list: if resource.data.uid is string;
-      allow create: if isVerified() && isOwner(userId) && isValidId(userId) && isValidUserProfile(incoming(), userId);
-      allow update: if isVerified() && isValidId(userId) && (
+      allow create: if isSignedIn() && isOwner(userId) && isValidId(userId) && isValidUserProfile(incoming(), userId);
+      allow update: if isSignedIn() && isValidId(userId) && (
         (isAdmin() && isValidUserProfile(incoming(), userId)) ||
         (isOwner(userId) && isValidUserProfile(incoming(), userId) && incoming().uid == existing().uid &&
           incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'username', 'bio', 'photoUrl', 'favoriteGame', 'teamName', 'teamLogo', 'followingCount', 'updatedAt'])) ||
-        (isSignedIn() && incoming().uid == existing().uid && incoming().followersCount is number &&
+        (incoming().uid == existing().uid && incoming().followersCount is number &&
           incoming().followersCount >= 0 &&
           incoming().diff(existing()).affectedKeys().hasOnly(['followersCount', 'updatedAt']))
       );
@@ -267,7 +267,7 @@ service cloud.firestore {
       // Private PII subcollection
       match /private/{docId} {
         allow get: if (isOwner(userId) || isAdmin()) && isValidId(userId) && isValidId(docId);
-        allow create, update: if isVerified() && (isOwner(userId) || isAdmin()) && isValidId(userId) && isValidId(docId) && isValidUserPrivate(incoming());
+        allow create, update: if isSignedIn() && (isOwner(userId) || isAdmin()) && isValidId(userId) && isValidId(docId) && isValidUserPrivate(incoming());
         allow delete: if (isOwner(userId) || isAdmin()) && isValidId(userId) && isValidId(docId);
       }
 
@@ -275,29 +275,29 @@ service cloud.firestore {
       match /followers/{followerId} {
         allow get: if isValidId(userId) && isValidId(followerId);
         allow list: if resource.data.followerUid is string;
-        allow create: if isVerified() && isValidId(userId) && isValidId(followerId)
+        allow create: if isSignedIn() && isValidId(userId) && isValidId(followerId)
           && followerId == request.auth.uid
           && incoming().keys().hasAll(['followerUid', 'createdAt'])
           && incoming().keys().hasOnly(['followerUid', 'createdAt'])
           && incoming().followerUid == request.auth.uid;
-        allow delete: if isVerified() && isValidId(userId) && isValidId(followerId)
+        allow delete: if isSignedIn() && isValidId(userId) && isValidId(followerId)
           && (followerId == request.auth.uid || isAdmin());
       }
     }
 
-    // Match Day fixtures (public readable; verified users can manage their own, admins manage all)
+    // Match Day fixtures (public readable; signed-in users can manage their own, admins manage all)
     match /matches/{matchId} {
       allow get: if isValidId(matchId);
       allow list: if resource.data.status in ['live', 'upcoming', 'finished'];
-      allow create: if isVerified() && isValidId(matchId) && isValidMatch(incoming()) && (
+      allow create: if isSignedIn() && isValidId(matchId) && isValidMatch(incoming()) && (
         isAdmin() ||
         ('createdByUid' in incoming() && incoming().createdByUid == request.auth.uid)
       );
-      allow update: if isVerified() && isValidId(matchId) && isValidMatch(incoming()) && (
+      allow update: if isSignedIn() && isValidId(matchId) && isValidMatch(incoming()) && (
         isAdmin() ||
         ('createdByUid' in existing() && existing().createdByUid == request.auth.uid && incoming().createdByUid == existing().createdByUid)
       );
-      allow delete: if isVerified() && isValidId(matchId) && (
+      allow delete: if isSignedIn() && isValidId(matchId) && (
         isAdmin() ||
         ('createdByUid' in existing() && existing().createdByUid == request.auth.uid)
       );
@@ -315,18 +315,18 @@ service cloud.firestore {
     match /streams/{streamId} {
       allow get: if isValidId(streamId);
       allow list: if resource.data.isLive in [true, false];
-      allow create: if isVerified() && isValidId(streamId) && isValidStream(incoming()) && incoming().hostUid == request.auth.uid;
-      allow update: if isVerified() && isValidId(streamId) && isValidStream(incoming()) && (
+      allow create: if isSignedIn() && isValidId(streamId) && isValidStream(incoming()) && incoming().hostUid == request.auth.uid;
+      allow update: if isSignedIn() && isValidId(streamId) && isValidStream(incoming()) && (
         isAdmin() ||
         (existing().hostUid == request.auth.uid && incoming().hostUid == existing().hostUid &&
           incoming().diff(existing()).affectedKeys().hasOnly(['title', 'game', 'isLive', 'viewerCount', 'lowBandwidth', 'hostAvatar']))
       );
-      allow delete: if isVerified() && isValidId(streamId) && (existing().hostUid == request.auth.uid || isAdmin());
+      allow delete: if isSignedIn() && isValidId(streamId) && (existing().hostUid == request.auth.uid || isAdmin());
 
       match /messages/{messageId} {
         allow get: if isValidId(streamId) && isValidId(messageId);
         allow list: if resource.data.senderUid is string;
-        allow create: if isVerified() && isValidId(streamId) && isValidId(messageId)
+        allow create: if isSignedIn() && isValidId(streamId) && isValidId(messageId)
           && exists(/databases/$(database)/documents/streams/$(streamId))
           && isValidMessage(incoming());
         allow delete: if isAdmin() && isValidId(streamId) && isValidId(messageId);
@@ -345,13 +345,13 @@ service cloud.firestore {
     match /replays/{replayId} {
       allow get: if isValidId(replayId);
       allow list: if resource.data.game is string;
-      allow create: if isVerified() && isValidId(replayId) && isValidReplay(incoming()) && incoming().hostUid == request.auth.uid;
+      allow create: if isSignedIn() && isValidId(replayId) && isValidReplay(incoming()) && incoming().hostUid == request.auth.uid;
       allow update: if isValidId(replayId) && isValidReplay(incoming()) && (
-        (isVerified() && (isAdmin() || (existing().hostUid == request.auth.uid && incoming().hostUid == existing().hostUid))) ||
+        (isSignedIn() && (isAdmin() || (existing().hostUid == request.auth.uid && incoming().hostUid == existing().hostUid))) ||
         (isSignedIn() && incoming().viewsCount is number && incoming().viewsCount >= existing().viewsCount &&
           incoming().diff(existing()).affectedKeys().hasOnly(['viewsCount']))
       );
-      allow delete: if isVerified() && isValidId(replayId) && (existing().hostUid == request.auth.uid || isAdmin());
+      allow delete: if isSignedIn() && isValidId(replayId) && (existing().hostUid == request.auth.uid || isAdmin());
     }
 
     // Public and private chats
@@ -362,11 +362,11 @@ service cloud.firestore {
         isAdmin()
       );
       allow list: if resource.data.type == 'public' || (isSignedIn() && request.auth.uid in resource.data.participantIds);
-      allow create: if isVerified() && isValidId(chatId) && isValidChatThread(incoming()) && (
+      allow create: if isSignedIn() && isValidId(chatId) && isValidChatThread(incoming()) && (
         (incoming().type == 'public' && isAdmin()) ||
         (incoming().type == 'private' && request.auth.uid in incoming().participantIds)
       );
-      allow update: if isVerified() && isValidId(chatId) && isValidChatThread(incoming()) && (
+      allow update: if isSignedIn() && isValidId(chatId) && isValidChatThread(incoming()) && (
         isAdmin() ||
         ((existing().type == 'public' || request.auth.uid in existing().participantIds) &&
           incoming().type == existing().type &&
@@ -386,12 +386,12 @@ service cloud.firestore {
           (isSignedIn() && request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participantIds) ||
           isAdmin()
         );
-        allow create: if isVerified() && isValidId(chatId) && isValidId(messageId) && isValidMessage(incoming()) && (
+        allow create: if isSignedIn() && isValidId(chatId) && isValidId(messageId) && isValidMessage(incoming()) && (
           get(/databases/$(database)/documents/chats/$(chatId)).data.type == 'public' ||
           request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participantIds ||
           isAdmin()
         );
-        allow delete: if isVerified() && isValidId(chatId) && isValidId(messageId) && (existing().senderUid == request.auth.uid || isAdmin());
+        allow delete: if isSignedIn() && isValidId(chatId) && isValidId(messageId) && (existing().senderUid == request.auth.uid || isAdmin());
       }
     }
 

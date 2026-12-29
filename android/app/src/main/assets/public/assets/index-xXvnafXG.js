@@ -16775,9 +16775,6 @@ async function sendOobCode(auth, request) {
 async function sendEmailVerification$1(auth, request) {
 	return sendOobCode(auth, request);
 }
-async function sendPasswordResetEmail$1(auth, request) {
-	return sendOobCode(auth, request);
-}
 /**
 * @license
 * Copyright 2020 Google LLC
@@ -18000,6 +17997,34 @@ function providerIdForResponse(response) {
 * limitations under the License.
 */
 /**
+* Asynchronously signs in as an anonymous user.
+*
+* @remarks
+* If there is already an anonymous user signed in, that user will be returned; otherwise, a
+* new anonymous user identity will be created and returned.
+*
+* This method is not supported by {@link Auth} instances created with a
+* {@link @firebase/app#FirebaseServerApp}.
+*
+* @param auth - The {@link Auth} instance.
+*
+* @public
+*/
+async function signInAnonymously(auth) {
+	if (_isFirebaseServerApp(auth.app)) return Promise.reject(_serverAppCurrentUserOperationNotSupportedError(auth));
+	const authInternal = _castAuth(auth);
+	await authInternal._initializationPromise;
+	if (authInternal.currentUser?.isAnonymous) return new UserCredentialImpl({
+		user: authInternal.currentUser,
+		providerId: null,
+		operationType: "signIn"
+	});
+	const response = await signUp(authInternal, { returnSecureToken: true });
+	const userCredential = await UserCredentialImpl._fromIdTokenResponse(authInternal, "signIn", response, true);
+	await authInternal._updateCurrentUser(userCredential.user);
+	return userCredential;
+}
+/**
 * @license
 * Copyright 2020 Google LLC
 *
@@ -18265,87 +18290,6 @@ async function recachePasswordPolicy(auth) {
 	if (authInternal._getPasswordPolicyInternal()) await authInternal._updatePasswordPolicy();
 }
 /**
-* Sends a password reset email to the given email address. This method does not throw an error when
-* there's no user account with the given email address and
-* {@link https://cloud.google.com/identity-platform/docs/admin/email-enumeration-protection | Email Enumeration Protection}
-* is enabled.
-*
-* @remarks
-* To complete the password reset, call {@link confirmPasswordReset} with the code supplied in
-* the email sent to the user, along with the new password specified by the user.
-*
-* @example
-* ```javascript
-* const actionCodeSettings = {
-*   url: 'https://www.example.com/?email=user@example.com',
-*   iOS: {
-*      bundleId: 'com.example.ios'
-*   },
-*   android: {
-*     packageName: 'com.example.android',
-*     installApp: true,
-*     minimumVersion: '12'
-*   },
-*   handleCodeInApp: true
-* };
-* await sendPasswordResetEmail(auth, 'user@example.com', actionCodeSettings);
-* // Obtain code from user.
-* await confirmPasswordReset('user@example.com', code);
-* ```
-*
-* @param auth - The {@link Auth} instance.
-* @param email - The user's email address.
-* @param actionCodeSettings - The {@link ActionCodeSettings}.
-*
-* @public
-*/
-async function sendPasswordResetEmail(auth, email, actionCodeSettings) {
-	const authInternal = _castAuth(auth);
-	const request = {
-		requestType: "PASSWORD_RESET",
-		email,
-		clientType: "CLIENT_TYPE_WEB"
-	};
-	if (actionCodeSettings) _setActionCodeSettingsOnRequest(authInternal, request, actionCodeSettings);
-	await handleRecaptchaFlow(authInternal, request, "getOobCode", sendPasswordResetEmail$1, "EMAIL_PASSWORD_PROVIDER");
-}
-/**
-* Creates a new user account associated with the specified email address and password.
-*
-* @remarks
-* On successful creation of the user account, this user will also be signed in to your application.
-*
-* User account creation can fail if the account already exists or the password is invalid.
-*
-* This method is not supported on {@link Auth} instances created with a
-* {@link @firebase/app#FirebaseServerApp}.
-*
-* Note: The email address acts as a unique identifier for the user and enables an email-based
-* password reset. This function will create a new user account and set the initial user password.
-*
-* @param auth - The {@link Auth} instance.
-* @param email - The user's email address.
-* @param password - The user's chosen password.
-*
-* @public
-*/
-async function createUserWithEmailAndPassword(auth, email, password) {
-	if (_isFirebaseServerApp(auth.app)) return Promise.reject(_serverAppCurrentUserOperationNotSupportedError(auth));
-	const authInternal = _castAuth(auth);
-	const response = await handleRecaptchaFlow(authInternal, {
-		returnSecureToken: true,
-		email,
-		password,
-		clientType: "CLIENT_TYPE_WEB"
-	}, "signUpPassword", signUp, "EMAIL_PASSWORD_PROVIDER").catch((error) => {
-		if (error.code === `auth/password-does-not-meet-requirements`) recachePasswordPolicy(auth);
-		throw error;
-	});
-	const userCredential = await UserCredentialImpl._fromIdTokenResponse(authInternal, "signIn", response);
-	await authInternal._updateCurrentUser(userCredential.user);
-	return userCredential;
-}
-/**
 * Asynchronously signs in using an email and password.
 *
 * @remarks
@@ -18479,9 +18423,6 @@ async function sendEmailVerification(user, actionCodeSettings) {
 * See the License for the specific language governing permissions and
 * limitations under the License.
 */
-async function updateProfile$1(auth, request) {
-	return _performApiRequest(auth, "POST", "/v1/accounts:update", request);
-}
 /**
 * @license
 * Copyright 2020 Google LLC
@@ -18498,34 +18439,6 @@ async function updateProfile$1(auth, request) {
 * See the License for the specific language governing permissions and
 * limitations under the License.
 */
-/**
-* Updates a user's profile data.
-*
-* @param user - The user.
-* @param profile - The profile's `displayName` and `photoURL` to update.
-*
-* @public
-*/
-async function updateProfile(user, profile) {
-	const { displayName, photoURL: photoUrl } = profile;
-	if (displayName === void 0 && photoUrl === void 0) return;
-	const userInternal = getModularInstance(user);
-	const profileRequest = {
-		idToken: await userInternal.getIdToken(),
-		displayName,
-		photoUrl,
-		returnSecureToken: true
-	};
-	const response = await _logoutIfInvalidated(userInternal, updateProfile$1(userInternal.auth, profileRequest));
-	userInternal.displayName = response.displayName || null;
-	userInternal.photoURL = response.photoUrl || null;
-	const passwordProvider = userInternal.providerData.find(({ providerId }) => providerId === "password");
-	if (passwordProvider) {
-		passwordProvider.displayName = userInternal.displayName;
-		passwordProvider.photoURL = userInternal.photoURL;
-	}
-	await userInternal._updateTokensIfNecessary(response);
-}
 /**
 * @license
 * Copyright 2019 Google LLC
@@ -50944,23 +50857,6 @@ var LogOut = createLucideIcon("log-out", [
 * This source code is licensed under the ISC license.
 * See the LICENSE file in the root directory of this source tree.
 */
-var Mail = createLucideIcon("mail", [["path", {
-	d: "m22 7-8.991 5.727a2 2 0 0 1-2.009 0L2 7",
-	key: "132q7q"
-}], ["rect", {
-	x: "2",
-	y: "4",
-	width: "20",
-	height: "16",
-	rx: "2",
-	key: "izxlao"
-}]]);
-/**
-* @license lucide-react v0.546.0 - ISC
-*
-* This source code is licensed under the ISC license.
-* See the LICENSE file in the root directory of this source tree.
-*/
 var MessageSquare = createLucideIcon("message-square", [["path", {
 	d: "M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z",
 	key: "18887p"
@@ -51072,30 +50968,6 @@ var Radio = createLucideIcon("radio", [
 		cy: "12",
 		r: "2",
 		key: "1c9p78"
-	}]
-]);
-/**
-* @license lucide-react v0.546.0 - ISC
-*
-* This source code is licensed under the ISC license.
-* See the LICENSE file in the root directory of this source tree.
-*/
-var RefreshCw = createLucideIcon("refresh-cw", [
-	["path", {
-		d: "M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8",
-		key: "v9h5vc"
-	}],
-	["path", {
-		d: "M21 3v5h-5",
-		key: "1q7to0"
-	}],
-	["path", {
-		d: "M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16",
-		key: "3uifl3"
-	}],
-	["path", {
-		d: "M8 16H3v5",
-		key: "1cv678"
 	}]
 ]);
 /**
@@ -53961,7 +53833,8 @@ function getFirebaseAuthErrorMessage(err) {
 		case "auth/email-already-in-use": return "Email hii tayari ina akaunti. Jaribu ku-Sign In.";
 		case "auth/invalid-email": return "Weka email sahihi (mfano: jina@gmail.com).";
 		case "auth/weak-password": return "Nenosiri linapaswa kuwa na herufi/namba angalau 6.";
-		case "auth/operation-not-allowed": return "Email/Password login haijawashwa kwenye Firebase Console (Authentication → Sign-in method → Email/Password → Enable).";
+		case "auth/operation-not-allowed":
+		case "auth/admin-restricted-operation": return "Kuingia haraka (Anonymous) haijawashwa kwenye Firebase Console (Authentication → Sign-in method → Anonymous → Enable).";
 		case "auth/popup-blocked":
 		case "auth/popup-closed-by-user": return "Dirisha la Google Sign-In lilifungwa. Jaribu tena au tumia Email & Password.";
 		case "auth/unauthorized-domain": return "Domain hii haijaongezwa kwenye Firebase Authorized Domains. Tumia Email & Password kwenye APK.";
@@ -53979,13 +53852,6 @@ async function signInWithGoogle() {
 async function signInWithEmail(email, password) {
 	return (await signInWithEmailAndPassword(auth, email.trim(), password)).user;
 }
-async function registerWithEmail(email, password, displayName) {
-	const result = await createUserWithEmailAndPassword(auth, email.trim(), password);
-	const cleanName = displayName.trim().slice(0, 60);
-	if (cleanName) await updateProfile(result.user, { displayName: cleanName }).catch(() => {});
-	await sendEmailVerification(result.user).catch(() => {});
-	return result.user;
-}
 async function resendVerificationEmail() {
 	if (!auth.currentUser) throw new Error("Ingia kwanza kwenye akaunti yako.");
 	await sendEmailVerification(auth.currentUser);
@@ -53995,9 +53861,6 @@ async function refreshCurrentUser() {
 	await auth.currentUser.reload();
 	await auth.currentUser.getIdToken(true);
 	return auth.currentUser;
-}
-async function sendPasswordReset(email) {
-	await sendPasswordResetEmail(auth, email.trim());
 }
 async function signOutUser() {
 	await signOut(auth);
@@ -57644,7 +57507,7 @@ var ProfileView = ({ userEmail, profile, isSignedIn, isAdmin, dataSaver, onToggl
 	const [serverHealth, setServerHealth] = import_react.useState(null);
 	const [community, setCommunity] = import_react.useState([]);
 	const [followingIds, setFollowingIds] = import_react.useState(/* @__PURE__ */ new Set());
-	const isNative = isCapacitorNative();
+	isCapacitorNative();
 	const fileRef = import_react.useRef(null);
 	const teamLogoFileRef = import_react.useRef(null);
 	const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
@@ -57736,9 +57599,7 @@ var ProfileView = ({ userEmail, profile, isSignedIn, isAdmin, dataSaver, onToggl
 			onProfileUpdated(updated);
 			setStatusMsg("Profile na logo ya timu zimehifadhiwa!");
 		} catch (err) {
-			const msg = err instanceof Error ? err.message : "";
-			if (msg.toLowerCase().includes("permission") || msg.toLowerCase().includes("missing or insufficient")) setErrorMsg("Thibitisha email yako kwanza (gusa link kwenye inbox yako kisha bonyeza \"Nimethibitisha\" juu) ili kuhifadhi.");
-			else setErrorMsg("Could not save profile changes. Check your connection and try again.");
+			setErrorMsg("Imeshindwa kuhifadhi profile. Angalia mtandao wako kisha ujaribu tena.");
 			console.error("Save profile error:", err);
 		} finally {
 			setSaving(false);
@@ -57885,7 +57746,7 @@ var ProfileView = ({ userEmail, profile, isSignedIn, isAdmin, dataSaver, onToggl
 							}),
 							/* @__PURE__ */ import_jsx_runtime.jsx("p", {
 								className: "text-xs text-sky-200 truncate",
-								children: profile ? `@${profile.username} · ${userEmail || ""}` : "Sign in to customize your profile, team logo & follow streamers"
+								children: profile ? `@${profile.username}${userEmail ? ` · ${userEmail}` : ""}` : "Inaandaa profile yako…"
 							}),
 							profile ? /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
 								className: "flex items-center gap-4 mt-2 text-xs tabular-nums",
@@ -57915,22 +57776,17 @@ var ProfileView = ({ userEmail, profile, isSignedIn, isAdmin, dataSaver, onToggl
 					})]
 				}), /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
 					className: "flex flex-wrap items-center gap-2 shrink-0",
-					children: [isAdmin ? /* @__PURE__ */ import_jsx_runtime.jsxs("button", {
+					children: [/* @__PURE__ */ import_jsx_runtime.jsxs("button", {
 						type: "button",
 						onClick: onOpenAdmin,
 						className: "gold-action rounded-xl px-4 py-2.5 text-xs font-extrabold inline-flex items-center gap-1.5",
 						children: [/* @__PURE__ */ import_jsx_runtime.jsx(Shield, { className: "w-4 h-4" }), "Admin Dashboard"]
-					}) : null, isSignedIn ? /* @__PURE__ */ import_jsx_runtime.jsxs("button", {
+					}), isSignedIn && userEmail ? /* @__PURE__ */ import_jsx_runtime.jsxs("button", {
 						type: "button",
 						onClick: onSignOut,
 						className: "rounded-xl border border-sky-500/40 bg-slate-900 px-4 py-2.5 text-xs font-bold text-slate-200 inline-flex items-center gap-1.5",
-						children: [/* @__PURE__ */ import_jsx_runtime.jsx(LogOut, { className: "w-4 h-4" }), "Sign Out"]
-					}) : /* @__PURE__ */ import_jsx_runtime.jsxs("button", {
-						type: "button",
-						onClick: onSignIn,
-						className: "gold-action rounded-xl px-5 py-2.5 text-sm font-extrabold inline-flex items-center gap-2",
-						children: [/* @__PURE__ */ import_jsx_runtime.jsx(LogIn, { className: "w-4 h-4" }), isNative ? "Ingia / Fungua Akaunti" : "Sign In"]
-					})]
+						children: [/* @__PURE__ */ import_jsx_runtime.jsx(LogOut, { className: "w-4 h-4" }), "Sign Out Admin"]
+					}) : null]
 				})]
 			}),
 			/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
@@ -57943,7 +57799,7 @@ var ProfileView = ({ userEmail, profile, isSignedIn, isAdmin, dataSaver, onToggl
 						children: "PLAYER PROFILE"
 					}), !isSignedIn ? /* @__PURE__ */ import_jsx_runtime.jsx("div", {
 						className: "text-xs text-slate-300 py-4",
-						children: "Sign in with Google to upload your profile picture directly from your phone gallery, set your username and bio, and sync across devices with Firebase."
+						children: "Inaunganisha profile yako moja kwa moja… Unaweza kubadili jina, picha, na logo ya timu yako muda wowote."
 					}) : /* @__PURE__ */ import_jsx_runtime.jsxs("form", {
 						onSubmit: handleSave,
 						className: "space-y-3",
@@ -59905,19 +59761,18 @@ var AdminDashboard = ({ open, currentUserUid, config, matches, standings, showca
 	});
 };
 // src/components/AuthModal.tsx
+/**
+* Dedicated Admin Login modal opened from the visible Admin Dashboard button.
+* Regular players enter the app automatically with no sign-up required.
+*/
 var AuthModal = ({ onClose, onSuccess }) => {
 	const isNative = isCapacitorNative();
-	const [mode, setMode] = import_react.useState("login");
-	const [displayName, setDisplayName] = import_react.useState("");
 	const [email, setEmail] = import_react.useState("");
 	const [password, setPassword] = import_react.useState("");
 	const [loading, setLoading] = import_react.useState(false);
 	const [error, setError] = import_react.useState("");
-	const [notice, setNotice] = import_react.useState("");
-	const [needsVerify, setNeedsVerify] = import_react.useState(false);
-	const handleGoogle = async () => {
+	const handleGoogleAdmin = async () => {
 		setError("");
-		setNotice("");
 		setLoading(true);
 		try {
 			await signInWithGoogle();
@@ -59929,68 +59784,14 @@ var AuthModal = ({ onClose, onSuccess }) => {
 			setLoading(false);
 		}
 	};
-	const handleEmailSubmit = async (e) => {
+	const handleEmailAdmin = async (e) => {
 		e.preventDefault();
 		setError("");
-		setNotice("");
-		if (!email.trim()) {
-			setError("Weka email yako kwanza.");
-			return;
-		}
 		setLoading(true);
 		try {
-			if (mode === "reset") {
-				await sendPasswordReset(email);
-				setNotice("Link ya kubadili nenosiri imetumwa kwenye email yako.");
-				return;
-			}
-			if (password.length < 6) {
-				setError("Nenosiri linapaswa kuwa na herufi/namba angalau 6.");
-				return;
-			}
-			if (mode === "signup") {
-				if (!(await registerWithEmail(email, password, displayName)).emailVerified) {
-					setNeedsVerify(true);
-					setNotice("Akaunti imeundwa! Fungua email yako kisha gusa link ya uthibitisho, halafu rudi ubonyeze \"Nimethibitisha\".");
-					return;
-				}
-				onSuccess();
-				onClose();
-				return;
-			}
-			if (!(await signInWithEmail(email, password)).emailVerified) {
-				setNeedsVerify(true);
-				setNotice("Umeingia! Ili kuhifadhi profile, logo na kupakia picha, thibitisha email yako kisha ubonyeze \"Nimethibitisha\".");
-				return;
-			}
+			await signInWithEmail(email, password);
 			onSuccess();
 			onClose();
-		} catch (err) {
-			setError(getFirebaseAuthErrorMessage(err));
-		} finally {
-			setLoading(false);
-		}
-	};
-	const handleCheckVerified = async () => {
-		setError("");
-		setLoading(true);
-		try {
-			if ((await refreshCurrentUser())?.emailVerified) {
-				onSuccess();
-				onClose();
-			} else setError("Email bado haijathibitishwa. Fungua inbox/spam yako uguse link kwanza.");
-		} catch (err) {
-			setError(getFirebaseAuthErrorMessage(err));
-		} finally {
-			setLoading(false);
-		}
-	};
-	const handleResend = async () => {
-		setError("");
-		setLoading(true);
-		try {
-			await resendVerificationEmail();
-			setNotice("Link mpya ya uthibitisho imetumwa kwenye email yako.");
 		} catch (err) {
 			setError(getFirebaseAuthErrorMessage(err));
 		} finally {
@@ -60001,186 +59802,80 @@ var AuthModal = ({ onClose, onSuccess }) => {
 		className: "fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4",
 		role: "dialog",
 		"aria-modal": "true",
-		"aria-label": "Sign in to E_ LIVE TV",
+		"aria-label": "Admin Login",
 		children: /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
-			className: "navy-panel w-full max-w-md rounded-2xl border border-sky-400/60 overflow-hidden shadow-2xl",
+			className: "navy-panel w-full max-w-sm rounded-2xl border border-yellow-400/60 overflow-hidden shadow-2xl",
 			children: [/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
 				className: "flex items-center justify-between px-4 py-3 border-b border-sky-500/30 bg-slate-950/70",
 				children: [/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
 					className: "flex items-center gap-2",
-					children: [/* @__PURE__ */ import_jsx_runtime.jsx(LogIn, { className: "w-4 h-4 text-[#ffd600]" }), /* @__PURE__ */ import_jsx_runtime.jsx("h2", {
-						className: "text-lg font-extrabold italic text-[#ffd600]",
+					children: [/* @__PURE__ */ import_jsx_runtime.jsx(Shield, { className: "w-5 h-5 text-[#ffd600]" }), /* @__PURE__ */ import_jsx_runtime.jsx("h2", {
+						className: "text-xl font-extrabold italic text-[#ffd600]",
 						style: { fontFamily: "var(--font-display)" },
-						children: mode === "signup" ? "FUNGUA AKAUNTI" : mode === "reset" ? "BADILI NENOSIRI" : "INGIA E_ LIVE TV"
+						children: "ADMIN LOGIN"
 					})]
 				}), /* @__PURE__ */ import_jsx_runtime.jsx("button", {
 					type: "button",
 					onClick: onClose,
 					className: "w-8 h-8 rounded-full bg-slate-800 hover:bg-slate-700 flex items-center justify-center text-white",
-					"aria-label": "Close sign in",
+					"aria-label": "Funga",
 					children: /* @__PURE__ */ import_jsx_runtime.jsx(X, { className: "w-4 h-4" })
 				})]
 			}), /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
-				className: "p-4 space-y-3.5",
-				children: [!isNative ? /* @__PURE__ */ import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ import_jsx_runtime.jsxs("button", {
-					type: "button",
-					onClick: handleGoogle,
-					disabled: loading,
-					className: "w-full gold-action rounded-xl py-2.5 px-4 text-sm font-extrabold inline-flex items-center justify-center gap-2 disabled:opacity-60",
-					children: [/* @__PURE__ */ import_jsx_runtime.jsx(LogIn, { className: "w-4 h-4" }), "Sign in with Google"]
-				}), /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
-					className: "flex items-center gap-2 text-[10px] font-bold text-slate-400 uppercase",
-					children: [
-						/* @__PURE__ */ import_jsx_runtime.jsx("span", { className: "flex-1 h-px bg-sky-500/25" }),
-						"au tumia Email & Password",
-						/* @__PURE__ */ import_jsx_runtime.jsx("span", { className: "flex-1 h-px bg-sky-500/25" })
-					]
-				})] }) : /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
-					className: "rounded-xl bg-sky-950/70 border border-sky-400/35 px-3 py-2 text-[11px] text-sky-100 leading-relaxed",
-					children: [
-						"Kwenye ",
-						/* @__PURE__ */ import_jsx_runtime.jsx("strong", {
-							className: "text-[#ffd600]",
-							children: "Android APK"
-						}),
-						", tumia",
-						" ",
-						/* @__PURE__ */ import_jsx_runtime.jsx("strong", { children: "Email & Password" }),
-						" hapa chini ili kuingia moja kwa moja bila error ya",
-						" ",
-						/* @__PURE__ */ import_jsx_runtime.jsx("em", { children: "firebaseapp.com" }),
-						"."
-					]
-				}), needsVerify ? /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
-					className: "space-y-3 rounded-xl bg-slate-950/80 border border-yellow-400/40 p-3.5",
-					children: [
-						notice ? /* @__PURE__ */ import_jsx_runtime.jsx("p", {
-							className: "text-xs text-emerald-300 font-semibold",
-							children: notice
-						}) : null,
-						error ? /* @__PURE__ */ import_jsx_runtime.jsx("p", {
-							className: "text-xs text-red-300 font-semibold",
-							children: error
-						}) : null,
-						/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
-							className: "flex flex-wrap gap-2",
-							children: [/* @__PURE__ */ import_jsx_runtime.jsxs("button", {
-								type: "button",
-								onClick: handleCheckVerified,
-								disabled: loading,
-								className: "gold-action rounded-xl px-4 py-2 text-xs font-extrabold inline-flex items-center gap-1.5",
-								children: [/* @__PURE__ */ import_jsx_runtime.jsx(RefreshCw, { className: "w-3.5 h-3.5" }), "Nimethibitisha"]
-							}), /* @__PURE__ */ import_jsx_runtime.jsxs("button", {
-								type: "button",
-								onClick: handleResend,
-								disabled: loading,
-								className: "blue-action rounded-xl px-4 py-2 text-xs font-bold inline-flex items-center gap-1.5",
-								children: [/* @__PURE__ */ import_jsx_runtime.jsx(Mail, { className: "w-3.5 h-3.5" }), "Tuma Tena Link"]
-							})]
-						})
-					]
-				}) : /* @__PURE__ */ import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [
-					mode !== "reset" ? /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
-						className: "grid grid-cols-2 gap-1.5 rounded-xl bg-slate-950/70 p-1 border border-sky-500/25",
-						children: [/* @__PURE__ */ import_jsx_runtime.jsx("button", {
-							type: "button",
-							onClick: () => {
-								setMode("login");
-								setError("");
-								setNotice("");
-							},
-							className: `rounded-lg py-1.5 text-xs font-extrabold transition-colors ${mode === "login" ? "bg-[#ffd600] text-slate-950" : "text-sky-200"}`,
-							children: "Ingia (Login)"
-						}), /* @__PURE__ */ import_jsx_runtime.jsx("button", {
-							type: "button",
-							onClick: () => {
-								setMode("signup");
-								setError("");
-								setNotice("");
-							},
-							className: `rounded-lg py-1.5 text-xs font-extrabold transition-colors ${mode === "signup" ? "bg-[#ffd600] text-slate-950" : "text-sky-200"}`,
-							children: "Fungua Akaunti"
-						})]
+				className: "p-5 space-y-4",
+				children: [
+					/* @__PURE__ */ import_jsx_runtime.jsx("p", {
+						className: "text-xs text-sky-100 leading-relaxed text-center",
+						children: "Watumiaji wa kawaida hawahitaji kujiunga. Sehemu hii ni ya Admin kuhariri mechi, msimamo wa ligi, na mipangilio ya app."
+					}),
+					!isNative ? /* @__PURE__ */ import_jsx_runtime.jsxs("button", {
+						type: "button",
+						onClick: handleGoogleAdmin,
+						disabled: loading,
+						className: "w-full gold-action rounded-xl py-3 text-sm font-extrabold inline-flex items-center justify-center gap-2 disabled:opacity-60",
+						children: [/* @__PURE__ */ import_jsx_runtime.jsx(LogIn, { className: "w-4 h-4" }), "Admin Sign in with Google"]
 					}) : null,
 					/* @__PURE__ */ import_jsx_runtime.jsxs("form", {
-						onSubmit: handleEmailSubmit,
-						className: "space-y-2.5",
+						onSubmit: handleEmailAdmin,
+						className: "space-y-3",
 						children: [
-							mode === "signup" ? /* @__PURE__ */ import_jsx_runtime.jsxs("div", { children: [/* @__PURE__ */ import_jsx_runtime.jsx("label", {
-								className: "block text-[11px] font-bold text-sky-200 mb-1",
-								children: "Jina Lako (Display Name)"
-							}), /* @__PURE__ */ import_jsx_runtime.jsx("input", {
-								type: "text",
-								value: displayName,
-								onChange: (e) => setDisplayName(e.target.value),
-								maxLength: 60,
-								placeholder: "Mf. DJ Ege Boy",
-								className: "w-full rounded-xl bg-slate-950 border border-sky-500/40 px-3 py-2.5 text-sm text-white focus:outline-none focus:ring-2 focus:ring-[#ffd600]"
-							})] }) : null,
 							/* @__PURE__ */ import_jsx_runtime.jsxs("div", { children: [/* @__PURE__ */ import_jsx_runtime.jsx("label", {
 								className: "block text-[11px] font-bold text-sky-200 mb-1",
-								children: "Email"
+								children: "Admin Email"
 							}), /* @__PURE__ */ import_jsx_runtime.jsx("input", {
 								type: "email",
 								required: true,
 								value: email,
 								onChange: (e) => setEmail(e.target.value),
-								placeholder: "jina@gmail.com",
+								placeholder: "pclegapro@gmail.com",
 								autoComplete: "email",
 								className: "w-full rounded-xl bg-slate-950 border border-sky-500/40 px-3 py-2.5 text-sm text-white focus:outline-none focus:ring-2 focus:ring-[#ffd600]"
 							})] }),
-							mode !== "reset" ? /* @__PURE__ */ import_jsx_runtime.jsxs("div", { children: [/* @__PURE__ */ import_jsx_runtime.jsx("label", {
+							/* @__PURE__ */ import_jsx_runtime.jsxs("div", { children: [/* @__PURE__ */ import_jsx_runtime.jsx("label", {
 								className: "block text-[11px] font-bold text-sky-200 mb-1",
-								children: "Nenosiri (Password)"
+								children: "Password"
 							}), /* @__PURE__ */ import_jsx_runtime.jsx("input", {
 								type: "password",
 								required: true,
-								minLength: 6,
 								value: password,
 								onChange: (e) => setPassword(e.target.value),
-								placeholder: "Angalau herufi 6",
-								autoComplete: mode === "signup" ? "new-password" : "current-password",
+								placeholder: "Password",
+								autoComplete: "current-password",
 								className: "w-full rounded-xl bg-slate-950 border border-sky-500/40 px-3 py-2.5 text-sm text-white focus:outline-none focus:ring-2 focus:ring-[#ffd600]"
-							})] }) : null,
+							})] }),
 							error ? /* @__PURE__ */ import_jsx_runtime.jsx("p", {
 								className: "text-xs text-red-300 font-semibold leading-snug",
 								children: error
-							}) : null,
-							notice ? /* @__PURE__ */ import_jsx_runtime.jsx("p", {
-								className: "text-xs text-emerald-300 font-semibold leading-snug",
-								children: notice
 							}) : null,
 							/* @__PURE__ */ import_jsx_runtime.jsxs("button", {
 								type: "submit",
 								disabled: loading,
 								className: "w-full blue-action rounded-xl py-2.5 text-sm font-extrabold inline-flex items-center justify-center gap-2 disabled:opacity-60",
-								children: [mode === "signup" ? /* @__PURE__ */ import_jsx_runtime.jsx(UserPlus, { className: "w-4 h-4" }) : /* @__PURE__ */ import_jsx_runtime.jsx(Mail, { className: "w-4 h-4" }), loading ? "Subiri…" : mode === "signup" ? "Fungua Akaunti" : mode === "reset" ? "Tuma Link ya Kubadili" : "Ingia na Email"]
+								children: [/* @__PURE__ */ import_jsx_runtime.jsx(Shield, { className: "w-4 h-4" }), loading ? "Inaingia…" : "Fungua Admin Dashboard"]
 							})
 						]
-					}),
-					/* @__PURE__ */ import_jsx_runtime.jsx("div", {
-						className: "text-center",
-						children: mode === "reset" ? /* @__PURE__ */ import_jsx_runtime.jsx("button", {
-							type: "button",
-							onClick: () => {
-								setMode("login");
-								setError("");
-								setNotice("");
-							},
-							className: "text-[11px] font-bold text-sky-300 underline",
-							children: "Rudi kwenye Login"
-						}) : /* @__PURE__ */ import_jsx_runtime.jsx("button", {
-							type: "button",
-							onClick: () => {
-								setMode("reset");
-								setError("");
-								setNotice("");
-							},
-							className: "text-[11px] font-bold text-sky-300 underline",
-							children: "Umesahau nenosiri?"
-						})
 					})
-				] })]
+				]
 			})]
 		})
 	});
@@ -60269,6 +59964,7 @@ function ELiveTvApp() {
 	});
 	const isOnline = useOnlineStatus();
 	const isAdmin = Boolean(fbUser?.email && isEmailVerified && fbUser.email.toLowerCase() === "pclegapro@gmail.com");
+	const autoAuthAttemptedRef = import_react.useRef(false);
 	import_react.useEffect(() => {
 		document.documentElement.classList.toggle("data-saver", dataSaver);
 		try {
@@ -60278,6 +59974,13 @@ function ELiveTvApp() {
 	import_react.useEffect(() => {
 		testFirestoreConnection();
 		return onAuthStateChanged(auth, async (user) => {
+			if (!user && !autoAuthAttemptedRef.current) {
+				autoAuthAttemptedRef.current = true;
+				try {
+					await signInAnonymously(auth);
+					return;
+				} catch {}
+			}
 			setFbUser(user);
 			setIsEmailVerified(Boolean(user?.emailVerified));
 			if (user) try {
@@ -60292,10 +59995,11 @@ function ELiveTvApp() {
 						userAvatar: p.photoUrl || ""
 					});
 				} else {
+					const shortCode = user.uid.slice(0, 4).toUpperCase();
 					const defaultUsername = (user.email?.split("@")[0] || `player_${user.uid.slice(0, 6)}`).replace(/[^a-zA-Z0-9_.-]/g, "").slice(0, 28);
 					const created = {
 						uid: user.uid,
-						displayName: user.displayName || defaultUsername,
+						displayName: user.displayName || (user.email ? defaultUsername : `Player ${shortCode}`),
 						username: defaultUsername,
 						bio: "Playing live on E_ LIVE TV",
 						photoUrl: user.photoURL || "",
@@ -60303,18 +60007,16 @@ function ELiveTvApp() {
 						followersCount: 0,
 						followingCount: 0
 					};
-					if (user.emailVerified) {
-						await setDoc(userDocRef, {
-							...created,
-							updatedAt: serverTimestamp()
-						}).catch(() => {});
-						await setDoc(Ye(db, "users", user.uid, "private", "info"), {
-							email: user.email || "",
-							dataSaver,
-							notificationsEnabled: false,
-							updatedAt: serverTimestamp()
-						}, { merge: true }).catch(() => {});
-					}
+					await setDoc(userDocRef, {
+						...created,
+						updatedAt: serverTimestamp()
+					}).catch(() => {});
+					if (user.email) await setDoc(Ye(db, "users", user.uid, "private", "info"), {
+						email: user.email,
+						dataSaver,
+						notificationsEnabled: false,
+						updatedAt: serverTimestamp()
+					}, { merge: true }).catch(() => {});
 					setProfile(created);
 					signaling.setIdentity({
 						userId: created.uid,
@@ -60436,8 +60138,17 @@ function ELiveTvApp() {
 			}
 		});
 	}, [activeTab, loadPublicData]);
-	const handleSignIn = () => {
-		setShowAuth(true);
+	const handleSignIn = async () => {
+		if (auth.currentUser) return;
+		try {
+			await signInAnonymously(auth);
+		} catch {
+			setShowAuth(true);
+		}
+	};
+	const handleOpenAdmin = () => {
+		if (isAdmin) setShowAdmin(true);
+		else setShowAuth(true);
 	};
 	const handleCheckEmailVerified = async () => {
 		try {
@@ -60464,6 +60175,9 @@ function ELiveTvApp() {
 		setIsEmailVerified(false);
 		setShowAdmin(false);
 		setVerifyNotice("");
+		try {
+			await signInAnonymously(auth);
+		} catch {}
 	};
 	const resetUnreadChat = import_react.useCallback(() => setUnreadChat(0), []);
 	const searchResults = searchQuery.trim() ? {
@@ -60560,7 +60274,7 @@ function ELiveTvApp() {
 				className: "bg-amber-600 text-slate-950 text-xs font-bold py-1.5 px-4 flex items-center justify-center gap-2",
 				children: [/* @__PURE__ */ import_jsx_runtime.jsx(WifiOff, { className: "w-3.5 h-3.5" }), "Offline Mode — showing cached E_ LIVE TV data"]
 			}) : null,
-			fbUser && !isEmailVerified ? /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+			fbUser && !fbUser.isAnonymous && fbUser.email && !isEmailVerified ? /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
 				className: "bg-sky-950/95 border-b border-yellow-400/40 text-sky-100 text-[11px] font-semibold py-2 px-3 flex flex-wrap items-center justify-center gap-2",
 				children: [
 					/* @__PURE__ */ import_jsx_runtime.jsxs("span", { children: [
@@ -60666,7 +60380,7 @@ function ELiveTvApp() {
 						onSignIn: handleSignIn,
 						onSignOut: handleSignOut,
 						onProfileUpdated: setProfile,
-						onOpenAdmin: () => setShowAdmin(true)
+						onOpenAdmin: handleOpenAdmin
 					}) : null
 				]
 			}),
@@ -60877,6 +60591,7 @@ function ELiveTvApp() {
 					if (auth.currentUser) {
 						setFbUser(auth.currentUser);
 						setIsEmailVerified(Boolean(auth.currentUser.emailVerified));
+						if (auth.currentUser.email && auth.currentUser.emailVerified && auth.currentUser.email.toLowerCase() === "pclegapro@gmail.com") setShowAdmin(true);
 					}
 				}
 			}) : null,

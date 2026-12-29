@@ -206,12 +206,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       onProfileUpdated(updated);
       setStatusMsg('Profile na logo ya timu zimehifadhiwa!');
     } catch (err) {
-      const msg = err instanceof Error ? err.message : '';
-      if (msg.toLowerCase().includes('permission') || msg.toLowerCase().includes('missing or insufficient')) {
-        setErrorMsg('Thibitisha email yako kwanza (gusa link kwenye inbox yako kisha bonyeza "Nimethibitisha" juu) ili kuhifadhi.');
-      } else {
-        setErrorMsg('Could not save profile changes. Check your connection and try again.');
-      }
+      setErrorMsg('Imeshindwa kuhifadhi profile. Angalia mtandao wako kisha ujaribu tena.');
       console.error('Save profile error:', err);
     } finally {
       setSaving(false);
@@ -365,7 +360,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               ) : null}
             </div>
             <p className="text-xs text-sky-200 truncate">
-              {profile ? `@${profile.username} · ${userEmail || ''}` : 'Sign in to customize your profile, team logo & follow streamers'}
+              {profile
+                ? `@${profile.username}${userEmail ? ` · ${userEmail}` : ''}`
+                : 'Inaandaa profile yako…'}
             </p>
             {profile ? (
               <div className="flex items-center gap-4 mt-2 text-xs tabular-nums">
@@ -383,36 +380,25 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
-          {isAdmin ? (
-            <button
-              type="button"
-              onClick={onOpenAdmin}
-              className="gold-action rounded-xl px-4 py-2.5 text-xs font-extrabold inline-flex items-center gap-1.5"
-            >
-              <Shield className="w-4 h-4" />
-              Admin Dashboard
-            </button>
-          ) : null}
+          <button
+            type="button"
+            onClick={onOpenAdmin}
+            className="gold-action rounded-xl px-4 py-2.5 text-xs font-extrabold inline-flex items-center gap-1.5"
+          >
+            <Shield className="w-4 h-4" />
+            Admin Dashboard
+          </button>
 
-          {isSignedIn ? (
+          {isSignedIn && userEmail ? (
             <button
               type="button"
               onClick={onSignOut}
               className="rounded-xl border border-sky-500/40 bg-slate-900 px-4 py-2.5 text-xs font-bold text-slate-200 inline-flex items-center gap-1.5"
             >
               <LogOut className="w-4 h-4" />
-              Sign Out
+              Sign Out Admin
             </button>
-          ) : (
-            <button
-              type="button"
-              onClick={onSignIn}
-              className="gold-action rounded-xl px-5 py-2.5 text-sm font-extrabold inline-flex items-center gap-2"
-            >
-              <LogIn className="w-4 h-4" />
-              {isNative ? 'Ingia / Fungua Akaunti' : 'Sign In'}
-            </button>
-          )}
+          ) : null}
         </div>
       </div>
 
@@ -428,7 +414,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
           {!isSignedIn ? (
             <div className="text-xs text-slate-300 py-4">
-              Sign in with Google to upload your profile picture directly from your phone gallery, set your username and bio, and sync across devices with Firebase.
+              Inaunganisha profile yako moja kwa moja… Unaweza kubadili jina, picha, na logo ya timu yako muda wowote.
             </div>
           ) : (
             <form onSubmit={handleSave} className="space-y-3">
