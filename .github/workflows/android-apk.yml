@@ -31,19 +31,14 @@ jobs:
           java-version: '21'
 
       - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
         with:
           accept-android-sdk-licenses: true
-
-      - name: Ensure Android SDK 35 is installed
-        run: |
-          if [ -n "$ANDROID_HOME" ] && [ -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" ]; then
-            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
-            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "platforms;android-35" "build-tools;35.0.0"
-          else
-            yes | sdkmanager --licenses > /dev/null 2>&1 || true
-            sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
-          fi
+          log-accepted-android-sdk-licenses: false
+          packages: |
+            platform-tools
+            platforms;android-35
+            build-tools;35.0.0
 
       - name: Setup Gradle cache
         uses: gradle/actions/setup-gradle@v4
