@@ -31,6 +31,7 @@ import {
   UserProfile,
 } from '../types';
 import { db } from '../lib/firebase';
+import { apiUrl, wsUrl } from '../lib/apiBase';
 import { signaling } from '../lib/wsClient';
 import { AvatarImage, TeamCrest } from './BrandMark';
 import {
@@ -61,9 +62,11 @@ interface LiveViewProps {
 declare global {
   interface Window {
     AndroidMediaProjection?: {
-      startCapture?: (streamId: string) => void;
+      isAvailable?: () => boolean;
+      startCapture?: (streamId: string, wsServerUrl?: string, hostName?: string, game?: string) => void;
       stopCapture?: () => void;
     };
+    __onMediaProjectionStatus?: (status: string, message?: string) => void;
   }
 }
 
@@ -131,7 +134,7 @@ export const LiveView: React.FC<LiveViewProps> = ({
   const activeStreamId = hostedStreamId || watchingStream?.id || null;
 
   useEffect(() => {
-    fetch('/api/rtc-config')
+    fetch(apiUrl('/api/rtc-config'))
       .then((r) => r.json())
       .then((cfg) => {
         if (Array.isArray(cfg.iceServers)) {
@@ -139,6 +142,20 @@ export const LiveView: React.FC<LiveViewProps> = ({
         }
       })
       .catch(() => {});
+
+    window.__onMediaProjectionStatus = (status: string, message?: string) => {
+      if (status === 'error' || status === 'denied') {
+        setCaptureError(message || 'Screen capture permission denied on Android.');
+      } else if (status === 'started') {
+        setCaptureError('');
+      } else if (status === 'stopped') {
+        setIsHosting(false);
+        setHostedStreamId(null);
+      }
+    };
+    return () => {
+      delete window.__onMediaProjectionStatus;
+    };
   }, []);
 
   useEffect(() => {
@@ -529,9 +546,34 @@ export const LiveView: React.FC<LiveViewProps> = ({
     try {
       let mediaStream: MediaStream;
       if (mode === 'screen') {
+        if (window.AndroidMediaProjection?.isAvailable?.() && window.AndroidMediaProjection.startCapture) {
+          const finalTitle = streamTitle.trim() || `${streamGame} Live Gameplay`;
+          const nativeStreamId = `live_${Date.now()}`;
+          streamMetaRef.current = { title: finalTitle, game: streamGame };
+          setShowStartModal(false);
+          setWatchingStream(null);
+          closeViewerConnection();
+          signaling.send({
+            type: 'stream:start',
+            streamId: nativeStreamId,
+            hostUid: currentUser?.uid || `guest_${Date.now()}`,
+            hostName: currentUser?.displayName || 'Android Streamer',
+            hostAvatar: currentUser?.photoUrl || '',
+            title: finalTitle,
+            game: streamGame,
+            lowBandwidth,
+          });
+          window.AndroidMediaProjection.startCapture(
+            nativeStreamId,
+            wsUrl(),
+            currentUser?.displayName || 'Android Streamer',
+            streamGame
+          );
+          return;
+        }
         if (!navigator.mediaDevices?.getDisplayMedia) {
           throw new Error(
-            'Screen capture requires Android Chrome / desktop browser or the native E_ LIVE TV Android MediaProjection wrapper. You can also test with Camera stream below.'
+            'Screen capture requires Android Chrome / desktop browser or the native E_ LIVE TV Android MediaProjection app. You can also stream with Camera below.'
           );
         }
         mediaStream = await navigator.mediaDevices.getDisplayMedia({

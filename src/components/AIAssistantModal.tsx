@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Bot, Send, X } from 'lucide-react';
 import { MatchItem, StandingRow } from '../types';
+import { apiUrl } from '../lib/apiBase';
 
 interface AIAssistantModalProps {
   open: boolean;
@@ -65,7 +66,7 @@ export const AIAssistantModal: React.FC<AIAssistantModalProps> = ({
     setLoading(true);
 
     try {
-      const res = await fetch('/api/ai/chat', {
+      const res = await fetch(apiUrl('/api/ai/chat'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

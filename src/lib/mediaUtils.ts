@@ -3,6 +3,8 @@
  * devices and low internet data consumption.
  */
 
+import { apiUrl, mediaUrl } from './apiBase';
+
 export function isSafeMediaUrl(url?: string | null): boolean {
   if (!url) return false;
   return (
@@ -68,7 +70,7 @@ export async function uploadMediaToServer(
   dataUrl: string,
   mimeType?: string
 ): Promise<{ url: string; mimeType: string; size: number }> {
-  const res = await fetch('/api/upload', {
+  const res = await fetch(apiUrl('/api/upload'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ dataUrl, mimeType }),
@@ -77,7 +79,10 @@ export async function uploadMediaToServer(
   if (!res.ok) {
     throw new Error(data.error || 'Upload failed');
   }
-  return data;
+  return {
+    ...data,
+    url: mediaUrl(data.url),
+  };
 }
 
 export function formatViewerCount(count: number): string {

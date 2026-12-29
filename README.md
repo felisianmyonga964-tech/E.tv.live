@@ -27,15 +27,29 @@ Copy `.env.example` to `.env` and set:
 - **Storage**: Deploy `storage.rules` (limits avatars to 2MB, chat media to 8MB, team logos to 1MB).
 - **Cloud Messaging (FCM)**: Add your Firebase web app config to `public/firebase-messaging-sw.js` for background Android push notifications.
 
-### 3. Android APK / Native MediaProjection Bridge
-See [`android-kotlin-bridge/README.md`](./android-kotlin-bridge/README.md) for wrapping **E_ LIVE TV** in Capacitor / Android Studio with a native Kotlin `MediaProjection` foreground service.
+### 3. Android App (Capacitor + MediaProjection Bridge)
+This repository already includes a configured **Capacitor 7** Android project under `/android` with:
+- **`com.elivetv.app.MainActivity`** — exposes `window.AndroidMediaProjection` (`isAvailable`, `startCapture`, `stopCapture`) to the web app and configures dark system bars (`#020614`).
+- **`com.elivetv.app.ScreenCaptureService`** — Android 10–15+ `mediaProjection` foreground service with Stop Live notification action, `MediaProjection.Callback` registration, and 540p virtual display cap for 3GB RAM phones.
+- **`AndroidManifest.xml`** — includes `INTERNET`, `ACCESS_NETWORK_STATE`, `CAMERA`, `RECORD_AUDIO`, `MODIFY_AUDIO_SETTINGS`, `WAKE_LOCK`, `POST_NOTIFICATIONS`, `FOREGROUND_SERVICE`, and `FOREGROUND_SERVICE_MEDIA_PROJECTION`.
+- See [`android-kotlin-bridge/README.md`](./android-kotlin-bridge/README.md) for additional native encoding notes.
 
-## Local Development & GitHub Deployment
+For native Android FCM push notifications, download `google-services.json` from Firebase Console and place it in `android/app/google-services.json`. Add your app's SHA-1 / SHA-256 certificate fingerprints in Firebase Console → Authentication if using Google Sign-In in the APK.
+
+## Local Development, Capacitor & GitHub APK Build
 ```bash
 npm install
-npm run dev      # Starts Express + WebSocket signaling + Vite on http://localhost:3000
-npm run build    # Builds production frontend into dist/
-NODE_ENV=production npm start     # Or: NODE_ENV=production npx tsx server.ts
+npm run dev        # Starts Express + WebSocket signaling + Vite on http://localhost:3000
+npm run build      # Builds production frontend into dist/
+npm run cap:build  # Runs vite build && npx cap sync android
+NODE_ENV=production npm start   # Or: NODE_ENV=production npx tsx server.ts
 ```
 
-> **Note for GitHub**: `.env*` and `uploads/` are ignored by `.gitignore`, so private keys and uploaded user media are never committed. Set `GEMINI_API_KEY` (and optional `TURN_*` / `ALLOWED_ORIGINS`) in your hosting provider's environment variables.
+### Downloading the Android APK from GitHub Actions
+1. Push this project to GitHub (`main` or `master` branch).
+2. *(Recommended)* In GitHub → **Settings → Secrets and variables → Actions → Variables**, add **`VITE_API_BASE_URL`** pointing to your hosted E_ LIVE TV HTTPS backend URL (e.g., your published Cloud Run URL) so the APK connects to `/api/*`, `/uploads/*`, and `/ws`.
+3. Go to the **Actions** tab → **Build Android APK** (runs automatically on push, or click **Run workflow**).
+4. Once the workflow succeeds, open the finished run and download **`E_LIVE_TV-debug-apk`** under **Artifacts**.
+5. Extract the `.zip` to get **`app-debug.apk`**, transfer it to your Android phone, and install it (enable *"Install unknown apps"* if prompted).
+
+> **Note for GitHub**: `.env*` and `uploads/` are ignored by `.gitignore`, and `android/.gitignore` excludes build outputs and APKs so private keys and user media are never committed. Set `GEMINI_API_KEY` (and optional `TURN_*` / `ALLOWED_ORIGINS`) in your hosting provider's environment variables.

@@ -1,3 +1,5 @@
+import { wsUrl } from './apiBase';
+
 type WsListener = (payload: Record<string, any>) => void;
 
 class SignalingClient {
@@ -14,8 +16,7 @@ class SignalingClient {
       return;
     }
 
-    const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const url = `${protocol}//${window.location.host}/ws`;
+    const url = wsUrl();
 
     try {
       const ws = new WebSocket(url);

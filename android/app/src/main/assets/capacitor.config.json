@@ -1,0 +1,16 @@
+{
+	"appId": "com.elivetv.app",
+	"appName": "E_ LIVE TV",
+	"webDir": "dist",
+	"backgroundColor": "#020614",
+	"server": {
+		"androidScheme": "https",
+		"cleartext": false
+	},
+	"android": {
+		"backgroundColor": "#020614",
+		"allowMixedContent": false,
+		"captureInput": true,
+		"webContentsDebuggingEnabled": false
+	}
+}

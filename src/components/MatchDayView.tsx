@@ -23,6 +23,7 @@ import {
   UserProfile,
 } from '../types';
 import { db } from '../lib/firebase';
+import { apiUrl } from '../lib/apiBase';
 import { signaling } from '../lib/wsClient';
 import { TeamCrest } from './BrandMark';
 import { compressImageFile, formatClock } from '../lib/mediaUtils';
@@ -106,7 +107,7 @@ export const MatchDayView: React.FC<MatchDayViewProps> = ({
     setAnalysisLoading(true);
     setAnalysisError('');
     try {
-      const res = await fetch('/api/ai/analyze-match', {
+      const res = await fetch(apiUrl('/api/ai/analyze-match'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
