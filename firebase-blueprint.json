@@ -1,0 +1,278 @@
+{
+  "entities": {
+    "AppConfig": {
+      "title": "AppConfig",
+      "description": "Global editable app branding, labels, and promo copy controlled by admins.",
+      "type": "object",
+      "properties": {
+        "appName": { "type": "string", "maxLength": 60 },
+        "tagline": { "type": "string", "maxLength": 120 },
+        "matchDayTitle": { "type": "string", "maxLength": 60 },
+        "standingsTitle": { "type": "string", "maxLength": 60 },
+        "liveTitle": { "type": "string", "maxLength": 60 },
+        "promoHeadline": { "type": "string", "maxLength": 80 },
+        "promoSubline": { "type": "string", "maxLength": 120 },
+        "announcement": { "type": "string", "maxLength": 200 },
+        "featuredMatchId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "heroBgUrl": { "type": "string", "maxLength": 180000 },
+        "promoBgUrl": { "type": "string", "maxLength": 180000 },
+        "qaLiveTitle": { "type": "string", "maxLength": 40 },
+        "qaLiveSub": { "type": "string", "maxLength": 40 },
+        "qaMatchTitle": { "type": "string", "maxLength": 40 },
+        "qaMatchSub": { "type": "string", "maxLength": 40 },
+        "qaStatsTitle": { "type": "string", "maxLength": 40 },
+        "qaStatsSub": { "type": "string", "maxLength": 40 },
+        "qaChatTitle": { "type": "string", "maxLength": 40 },
+        "qaChatSub": { "type": "string", "maxLength": 40 },
+        "qaAiTitle": { "type": "string", "maxLength": 40 },
+        "qaAiSub": { "type": "string", "maxLength": 40 },
+        "navHome": { "type": "string", "maxLength": 24 },
+        "navLive": { "type": "string", "maxLength": 24 },
+        "navMatchDay": { "type": "string", "maxLength": 24 },
+        "navChat": { "type": "string", "maxLength": 24 },
+        "navProfile": { "type": "string", "maxLength": 24 },
+        "startLiveTitle": { "type": "string", "maxLength": 40 },
+        "startLiveSub": { "type": "string", "maxLength": 40 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["appName", "tagline", "matchDayTitle", "standingsTitle", "liveTitle", "promoHeadline", "promoSubline"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Public user profile isolated from private email/notification fields.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "maxLength": 60 },
+        "username": { "type": "string", "maxLength": 32, "pattern": "^[a-zA-Z0-9_\\.\\-]+$" },
+        "bio": { "type": "string", "maxLength": 240 },
+        "photoUrl": { "type": "string", "maxLength": 180000 },
+        "favoriteGame": { "type": "string", "maxLength": 50 },
+        "teamName": { "type": "string", "maxLength": 40 },
+        "teamLogo": { "type": "string", "maxLength": 180000 },
+        "followersCount": { "type": "number" },
+        "followingCount": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "username", "followersCount", "followingCount"]
+    },
+    "UserPrivateInfo": {
+      "title": "UserPrivateInfo",
+      "description": "Private PII and notification preferences accessible only to owner or admin.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "maxLength": 160 },
+        "fcmToken": { "type": "string", "maxLength": 512 },
+        "dataSaver": { "type": "boolean" },
+        "notificationsEnabled": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "dataSaver", "notificationsEnabled"]
+    },
+    "Match": {
+      "title": "Match",
+      "description": "Football Match Day fixture with live score, timer, stats, prediction info, and H2H.",
+      "type": "object",
+      "properties": {
+        "homeTeam": { "type": "string", "maxLength": 60 },
+        "awayTeam": { "type": "string", "maxLength": 60 },
+        "homeShort": { "type": "string", "maxLength": 6 },
+        "awayShort": { "type": "string", "maxLength": 6 },
+        "homeLogo": { "type": "string", "maxLength": 180000 },
+        "awayLogo": { "type": "string", "maxLength": 180000 },
+        "homeColor": { "type": "string", "maxLength": 20 },
+        "awayColor": { "type": "string", "maxLength": 20 },
+        "homeScore": { "type": "number" },
+        "awayScore": { "type": "number" },
+        "status": { "type": "string", "enum": ["live", "upcoming", "finished"] },
+        "league": { "type": "string", "maxLength": 60 },
+        "kickoffLabel": { "type": "string", "maxLength": 40 },
+        "kickoffIso": { "type": "string", "maxLength": 60 },
+        "minute": { "type": "number" },
+        "second": { "type": "number" },
+        "isFeatured": { "type": "boolean" },
+        "venue": { "type": "string", "maxLength": 80 },
+        "statsSummary": { "type": "string", "maxLength": 1000 },
+        "predictionInfo": { "type": "string", "maxLength": 400 },
+        "h2hSummary": { "type": "string", "maxLength": 400 },
+        "createdByUid": { "type": "string", "maxLength": 128 },
+        "createdByName": { "type": "string", "maxLength": 60 },
+        "bgImageUrl": { "type": "string", "maxLength": 180000 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["homeTeam", "awayTeam", "homeScore", "awayScore", "status", "league", "kickoffLabel"]
+    },
+    "Standing": {
+      "title": "Standing",
+      "description": "Tournament table row.",
+      "type": "object",
+      "properties": {
+        "position": { "type": "number" },
+        "team": { "type": "string", "maxLength": 60 },
+        "shortName": { "type": "string", "maxLength": 6 },
+        "logo": { "type": "string", "maxLength": 180000 },
+        "color": { "type": "string", "maxLength": 20 },
+        "league": { "type": "string", "maxLength": 60 },
+        "played": { "type": "number" },
+        "won": { "type": "number" },
+        "draw": { "type": "number" },
+        "lost": { "type": "number" },
+        "gf": { "type": "number" },
+        "ga": { "type": "number" },
+        "gd": { "type": "number" },
+        "points": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["position", "team", "league", "played", "won", "draw", "lost", "gf", "ga", "gd", "points"]
+    },
+    "LiveStream": {
+      "title": "LiveStream",
+      "description": "Active WebRTC live game stream room discoverable without invitation codes.",
+      "type": "object",
+      "properties": {
+        "hostUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "hostName": { "type": "string", "maxLength": 60 },
+        "hostAvatar": { "type": "string", "maxLength": 180000 },
+        "title": { "type": "string", "maxLength": 100 },
+        "game": { "type": "string", "maxLength": 60 },
+        "isLive": { "type": "boolean" },
+        "viewerCount": { "type": "number" },
+        "lowBandwidth": { "type": "boolean" },
+        "startedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["hostUid", "hostName", "title", "game", "isLive", "viewerCount"]
+    },
+    "LiveReplay": {
+      "title": "LiveReplay",
+      "description": "Recorded highlight or replay saved automatically after a live stream ends or uploaded by a user.",
+      "type": "object",
+      "properties": {
+        "hostUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "hostName": { "type": "string", "maxLength": 60 },
+        "hostAvatar": { "type": "string", "maxLength": 180000 },
+        "hostTeamName": { "type": "string", "maxLength": 40 },
+        "hostTeamLogo": { "type": "string", "maxLength": 180000 },
+        "title": { "type": "string", "maxLength": 100 },
+        "game": { "type": "string", "maxLength": 60 },
+        "videoUrl": { "type": "string", "maxLength": 500 },
+        "thumbnailUrl": { "type": "string", "maxLength": 180000 },
+        "durationSec": { "type": "number" },
+        "viewsCount": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["hostUid", "hostName", "title", "game", "videoUrl", "durationSec", "viewsCount"]
+    },
+    "ChatThread": {
+      "title": "ChatThread",
+      "description": "Public gaming room or private 1-on-1 direct message thread.",
+      "type": "object",
+      "properties": {
+        "type": { "type": "string", "enum": ["public", "private"] },
+        "title": { "type": "string", "maxLength": 80 },
+        "category": { "type": "string", "maxLength": 40 },
+        "participantIds": { "type": "array" },
+        "lastMessage": { "type": "string", "maxLength": 200 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["type", "title", "participantIds"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Message supporting text, images, audio voice notes, and short video clips.",
+      "type": "object",
+      "properties": {
+        "senderUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderName": { "type": "string", "maxLength": 60 },
+        "senderAvatar": { "type": "string", "maxLength": 180000 },
+        "messageType": { "type": "string", "enum": ["text", "image", "audio", "video"] },
+        "text": { "type": "string", "maxLength": 1200 },
+        "mediaUrl": { "type": "string", "maxLength": 500 },
+        "mimeType": { "type": "string", "maxLength": 80 },
+        "durationSec": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["senderUid", "senderName", "messageType", "text"]
+    },
+    "NotificationItem": {
+      "title": "NotificationItem",
+      "description": "Real-time alert for match kicks, live streams, chat, or admin broadcasts.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "maxLength": 80 },
+        "body": { "type": "string", "maxLength": 240 },
+        "category": { "type": "string", "enum": ["match", "live", "chat", "system"] },
+        "targetUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "body", "category", "targetUid"]
+    },
+    "ShowcaseStreamer": {
+      "title": "ShowcaseStreamer",
+      "description": "Featured live streamer card displayed on Home screen and editable by admins.",
+      "type": "object",
+      "properties": {
+        "hostName": { "type": "string", "maxLength": 60 },
+        "hostAvatar": { "type": "string", "maxLength": 180000 },
+        "title": { "type": "string", "maxLength": 100 },
+        "game": { "type": "string", "maxLength": 60 },
+        "viewerCount": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["hostName", "title", "game", "viewerCount"]
+    }
+  },
+  "firestore": {
+    "/appConfig/{configId}": {
+      "schema": { "$ref": "#/entities/AppConfig" },
+      "description": "Editable application text and featured match configuration."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Public user profiles with avatar, bio, and follower counts."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivateInfo" },
+      "description": "Private user email, FCM token, and data-saver preferences."
+    },
+    "/users/{userId}/followers/{followerId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Follower relationship edge documents."
+    },
+    "/matches/{matchId}": {
+      "schema": { "$ref": "#/entities/Match" },
+      "description": "Match Day schedule, live scores, timers, and informational analysis."
+    },
+    "/standings/{standingId}": {
+      "schema": { "$ref": "#/entities/Standing" },
+      "description": "Tournament standings rows."
+    },
+    "/streams/{streamId}": {
+      "schema": { "$ref": "#/entities/LiveStream" },
+      "description": "Public live game stream rooms."
+    },
+    "/streams/{streamId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Live chat messages scoped to a stream."
+    },
+    "/showcaseStreamers/{streamerId}": {
+      "schema": { "$ref": "#/entities/ShowcaseStreamer" },
+      "description": "Featured showcase live cards managed by Admin Dashboard."
+    },
+    "/replays/{replayId}": {
+      "schema": { "$ref": "#/entities/LiveReplay" },
+      "description": "Post-live highlights and stream replays."
+    },
+    "/chats/{chatId}": {
+      "schema": { "$ref": "#/entities/ChatThread" },
+      "description": "Public channels and private DM threads."
+    },
+    "/chats/{chatId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Messages inside public or private chats."
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/NotificationItem" },
+      "description": "Broadcast and user-targeted notifications."
+    }
+  }
+}

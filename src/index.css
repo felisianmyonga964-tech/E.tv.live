@@ -1,0 +1,82 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-display: "Barlow Condensed", "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+}
+
+@layer base {
+  html {
+    background-color: #020614;
+    color: #f1f5f9;
+    font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    min-height: 100vh;
+    background:
+      radial-gradient(ellipse 90% 45% at 50% -10%, rgba(37, 99, 235, 0.34), transparent 65%),
+      radial-gradient(ellipse 60% 35% at 100% 10%, rgba(14, 165, 233, 0.14), transparent 60%),
+      linear-gradient(180deg, #030b20 0%, #020614 48%, #01030a 100%);
+    overflow-x: hidden;
+  }
+
+  /* Tabular numerals for scores, timers, standings, and viewer counts */
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Stadium hero surface matching E_ LIVE TV black/navy/electric-blue aesthetic */
+.stadium-card {
+  background:
+    radial-gradient(circle at 20% 25%, rgba(0, 162, 255, 0.34), transparent 48%),
+    radial-gradient(circle at 82% 20%, rgba(29, 78, 216, 0.45), transparent 50%),
+    linear-gradient(135deg, #06215c 0%, #061844 48%, #02091c 100%);
+  border: 1.5px solid rgba(56, 189, 248, 0.72);
+  box-shadow: 0 0 22px rgba(14, 165, 233, 0.22), 0 10px 28px rgba(2, 6, 23, 0.72), inset 0 1px 0 rgba(186, 230, 253, 0.35);
+}
+
+.navy-panel {
+  background: linear-gradient(180deg, rgba(6, 24, 68, 0.96) 0%, rgba(3, 12, 36, 0.98) 100%);
+  border: 1.5px solid rgba(37, 130, 255, 0.65);
+  box-shadow: 0 0 18px rgba(37, 99, 235, 0.2), 0 8px 24px rgba(2, 6, 23, 0.55);
+}
+
+.gold-action {
+  background: linear-gradient(180deg, #ffeb3b 0%, #ffd600 62%, #f5b800 100%);
+  color: #020617;
+  border: 1px solid #fef08a;
+  box-shadow: 0 4px 18px rgba(250, 204, 21, 0.3);
+}
+
+.blue-action {
+  background: linear-gradient(180deg, #1d8cf8 0%, #0d6efd 55%, #0a49b8 100%);
+  color: #ffffff;
+  border: 1px solid rgba(125, 211, 252, 0.7);
+  box-shadow: 0 4px 18px rgba(14, 165, 233, 0.3);
+}
+
+/* Safe area bottom padding for Android gesture bars */
+.pb-safe {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+}
+
+/* Low-RAM / Data Saver optimizations for 3GB RAM Android phones */
+html.data-saver * {
+  backdrop-filter: none !important;
+  animation-duration: 0.01ms !important;
+  transition-duration: 0.08s !important;
+}
+
+/* Scrollbar polish */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}

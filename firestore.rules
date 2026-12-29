@@ -1,0 +1,410 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        ('email' in request.auth.token && request.auth.token.email is string && request.auth.token.email.lower() == 'pclegapro@gmail.com') ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isOptionalString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isOptionalNumber(data, key) {
+      return !(key in data) || (data[key] is number);
+    }
+
+    function isValidAppConfig(data) {
+      return data.keys().hasAll(['appName', 'tagline', 'matchDayTitle', 'standingsTitle', 'liveTitle', 'promoHeadline', 'promoSubline'])
+        && data.keys().hasOnly([
+          'appName', 'tagline', 'matchDayTitle', 'standingsTitle', 'liveTitle',
+          'promoHeadline', 'promoSubline', 'announcement', 'featuredMatchId',
+          'heroBgUrl', 'promoBgUrl',
+          'qaLiveTitle', 'qaLiveSub', 'qaMatchTitle', 'qaMatchSub',
+          'qaStatsTitle', 'qaStatsSub', 'qaChatTitle', 'qaChatSub',
+          'qaAiTitle', 'qaAiSub',
+          'navHome', 'navLive', 'navMatchDay', 'navChat', 'navProfile',
+          'startLiveTitle', 'startLiveSub',
+          'updatedAt'
+        ])
+        && data.appName is string && data.appName.size() >= 1 && data.appName.size() <= 60
+        && data.tagline is string && data.tagline.size() <= 120
+        && data.matchDayTitle is string && data.matchDayTitle.size() <= 60
+        && data.standingsTitle is string && data.standingsTitle.size() <= 60
+        && data.liveTitle is string && data.liveTitle.size() <= 60
+        && data.promoHeadline is string && data.promoHeadline.size() <= 80
+        && data.promoSubline is string && data.promoSubline.size() <= 120
+        && isOptionalString(data, 'announcement', 200)
+        && isOptionalString(data, 'featuredMatchId', 128)
+        && isOptionalString(data, 'heroBgUrl', 180000)
+        && isOptionalString(data, 'promoBgUrl', 180000)
+        && isOptionalString(data, 'qaLiveTitle', 40)
+        && isOptionalString(data, 'qaLiveSub', 40)
+        && isOptionalString(data, 'qaMatchTitle', 40)
+        && isOptionalString(data, 'qaMatchSub', 40)
+        && isOptionalString(data, 'qaStatsTitle', 40)
+        && isOptionalString(data, 'qaStatsSub', 40)
+        && isOptionalString(data, 'qaChatTitle', 40)
+        && isOptionalString(data, 'qaChatSub', 40)
+        && isOptionalString(data, 'qaAiTitle', 40)
+        && isOptionalString(data, 'qaAiSub', 40)
+        && isOptionalString(data, 'navHome', 24)
+        && isOptionalString(data, 'navLive', 24)
+        && isOptionalString(data, 'navMatchDay', 24)
+        && isOptionalString(data, 'navChat', 24)
+        && isOptionalString(data, 'navProfile', 24)
+        && isOptionalString(data, 'startLiveTitle', 40)
+        && isOptionalString(data, 'startLiveSub', 40);
+    }
+
+    function isValidUserProfile(data, uid) {
+      return data.keys().hasAll(['uid', 'displayName', 'username', 'followersCount', 'followingCount'])
+        && data.keys().hasOnly(['uid', 'displayName', 'username', 'bio', 'photoUrl', 'favoriteGame', 'teamName', 'teamLogo', 'followersCount', 'followingCount', 'updatedAt'])
+        && data.uid == uid
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60
+        && data.username is string && data.username.size() >= 2 && data.username.size() <= 32
+        && data.username.matches('^[a-zA-Z0-9_\\.\\-]+$')
+        && isOptionalString(data, 'bio', 240)
+        && isOptionalString(data, 'photoUrl', 180000)
+        && isOptionalString(data, 'favoriteGame', 50)
+        && isOptionalString(data, 'teamName', 40)
+        && isOptionalString(data, 'teamLogo', 180000)
+        && data.followersCount is number && data.followersCount >= 0
+        && data.followingCount is number && data.followingCount >= 0;
+    }
+
+    function isValidUserPrivate(data) {
+      return data.keys().hasAll(['email', 'dataSaver', 'notificationsEnabled'])
+        && data.keys().hasOnly(['email', 'fcmToken', 'dataSaver', 'notificationsEnabled', 'updatedAt'])
+        && data.email is string && data.email.size() <= 160
+        && isOptionalString(data, 'fcmToken', 512)
+        && data.dataSaver is bool
+        && data.notificationsEnabled is bool;
+    }
+
+    function isValidMatch(data) {
+      return data.keys().hasAll(['homeTeam', 'awayTeam', 'homeScore', 'awayScore', 'status', 'league', 'kickoffLabel'])
+        && data.keys().hasOnly(['homeTeam', 'awayTeam', 'homeShort', 'awayShort', 'homeLogo', 'awayLogo', 'homeColor', 'awayColor', 'homeScore', 'awayScore', 'status', 'league', 'kickoffLabel', 'kickoffIso', 'minute', 'second', 'isFeatured', 'venue', 'statsSummary', 'predictionInfo', 'h2hSummary', 'createdByUid', 'createdByName', 'bgImageUrl', 'updatedAt'])
+        && data.homeTeam is string && data.homeTeam.size() >= 1 && data.homeTeam.size() <= 60
+        && data.awayTeam is string && data.awayTeam.size() >= 1 && data.awayTeam.size() <= 60
+        && isOptionalString(data, 'homeShort', 6)
+        && isOptionalString(data, 'awayShort', 6)
+        && isOptionalString(data, 'homeLogo', 180000)
+        && isOptionalString(data, 'awayLogo', 180000)
+        && isOptionalString(data, 'homeColor', 20)
+        && isOptionalString(data, 'awayColor', 20)
+        && data.homeScore is number && data.homeScore >= 0 && data.homeScore <= 99
+        && data.awayScore is number && data.awayScore >= 0 && data.awayScore <= 99
+        && data.status in ['live', 'upcoming', 'finished']
+        && data.league is string && data.league.size() <= 60
+        && data.kickoffLabel is string && data.kickoffLabel.size() <= 40
+        && isOptionalString(data, 'kickoffIso', 60)
+        && isOptionalNumber(data, 'minute')
+        && isOptionalNumber(data, 'second')
+        && (!('isFeatured' in data) || data.isFeatured is bool)
+        && isOptionalString(data, 'venue', 80)
+        && isOptionalString(data, 'statsSummary', 1000)
+        && isOptionalString(data, 'predictionInfo', 400)
+        && isOptionalString(data, 'h2hSummary', 400)
+        && isOptionalString(data, 'createdByUid', 128)
+        && isOptionalString(data, 'createdByName', 60)
+        && isOptionalString(data, 'bgImageUrl', 180000);
+    }
+
+    function isValidStanding(data) {
+      return data.keys().hasAll(['position', 'team', 'league', 'played', 'won', 'draw', 'lost', 'gf', 'ga', 'gd', 'points'])
+        && data.keys().hasOnly(['position', 'team', 'shortName', 'logo', 'color', 'league', 'played', 'won', 'draw', 'lost', 'gf', 'ga', 'gd', 'points', 'updatedAt'])
+        && data.position is number && data.position >= 1 && data.position <= 100
+        && data.team is string && data.team.size() >= 1 && data.team.size() <= 60
+        && isOptionalString(data, 'shortName', 6)
+        && isOptionalString(data, 'logo', 180000)
+        && isOptionalString(data, 'color', 20)
+        && data.league is string && data.league.size() <= 60
+        && data.played is number && data.played >= 0
+        && data.won is number && data.won >= 0
+        && data.draw is number && data.draw >= 0
+        && data.lost is number && data.lost >= 0
+        && data.gf is number && data.gf >= 0
+        && data.ga is number && data.ga >= 0
+        && data.gd is number
+        && data.points is number && data.points >= 0;
+    }
+
+    function isValidShowcaseStreamer(data) {
+      return data.keys().hasAll(['hostName', 'title', 'game', 'viewerCount'])
+        && data.keys().hasOnly(['hostName', 'hostAvatar', 'title', 'game', 'viewerCount', 'updatedAt'])
+        && data.hostName is string && data.hostName.size() >= 1 && data.hostName.size() <= 60
+        && isOptionalString(data, 'hostAvatar', 180000)
+        && data.title is string && data.title.size() <= 100
+        && data.game is string && data.game.size() <= 60
+        && data.viewerCount is number && data.viewerCount >= 0;
+    }
+
+    function isValidStream(data) {
+      return data.keys().hasAll(['hostUid', 'hostName', 'title', 'game', 'isLive', 'viewerCount'])
+        && data.keys().hasOnly(['hostUid', 'hostName', 'hostAvatar', 'title', 'game', 'isLive', 'viewerCount', 'lowBandwidth', 'startedAt'])
+        && data.hostUid is string && data.hostUid.size() <= 128 && data.hostUid.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.hostName is string && data.hostName.size() >= 1 && data.hostName.size() <= 60
+        && isOptionalString(data, 'hostAvatar', 180000)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 100
+        && data.game is string && data.game.size() >= 1 && data.game.size() <= 60
+        && data.isLive is bool
+        && data.viewerCount is number && data.viewerCount >= 0
+        && (!('lowBandwidth' in data) || data.lowBandwidth is bool);
+    }
+
+    function isValidReplay(data) {
+      return data.keys().hasAll(['hostUid', 'hostName', 'title', 'game', 'videoUrl', 'durationSec', 'viewsCount'])
+        && data.keys().hasOnly(['hostUid', 'hostName', 'hostAvatar', 'hostTeamName', 'hostTeamLogo', 'title', 'game', 'videoUrl', 'thumbnailUrl', 'durationSec', 'viewsCount', 'createdAt'])
+        && data.hostUid is string && data.hostUid.size() <= 128 && data.hostUid.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.hostName is string && data.hostName.size() >= 1 && data.hostName.size() <= 60
+        && isOptionalString(data, 'hostAvatar', 180000)
+        && isOptionalString(data, 'hostTeamName', 40)
+        && isOptionalString(data, 'hostTeamLogo', 180000)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 100
+        && data.game is string && data.game.size() >= 1 && data.game.size() <= 60
+        && data.videoUrl is string && data.videoUrl.size() >= 1 && data.videoUrl.size() <= 500
+        && data.videoUrl.matches('^(/uploads/|https://).*$')
+        && isOptionalString(data, 'thumbnailUrl', 180000)
+        && data.durationSec is number && data.durationSec >= 0 && data.durationSec <= 7200
+        && data.viewsCount is number && data.viewsCount >= 0;
+    }
+
+    function isValidChatThread(data) {
+      return data.keys().hasAll(['type', 'title', 'participantIds'])
+        && data.keys().hasOnly(['type', 'title', 'category', 'participantIds', 'lastMessage', 'updatedAt'])
+        && data.type in ['public', 'private']
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 80
+        && isOptionalString(data, 'category', 40)
+        && data.participantIds is list && data.participantIds.size() <= 2
+        && (data.participantIds.size() == 0 || data.participantIds[0] is string)
+        && isOptionalString(data, 'lastMessage', 200);
+    }
+
+    function isValidMessage(data) {
+      return data.keys().hasAll(['senderUid', 'senderName', 'messageType', 'text'])
+        && data.keys().hasOnly(['senderUid', 'senderName', 'senderAvatar', 'messageType', 'text', 'mediaUrl', 'mimeType', 'durationSec', 'createdAt'])
+        && data.senderUid == request.auth.uid
+        && data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 60
+        && isOptionalString(data, 'senderAvatar', 180000)
+        && data.messageType in ['text', 'image', 'audio', 'video']
+        && data.text is string && data.text.size() <= 1200
+        && isOptionalString(data, 'mediaUrl', 500)
+        && isOptionalString(data, 'mimeType', 80)
+        && isOptionalNumber(data, 'durationSec');
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll(['title', 'body', 'category', 'targetUid'])
+        && data.keys().hasOnly(['title', 'body', 'category', 'targetUid', 'createdAt'])
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 80
+        && data.body is string && data.body.size() >= 1 && data.body.size() <= 240
+        && data.category in ['match', 'live', 'chat', 'system']
+        && data.targetUid is string && data.targetUid.size() >= 1 && data.targetUid.size() <= 128;
+    }
+
+    // Admins list (read only by self or existing admin, write only by bootstrapped admin)
+    match /admins/{adminUid} {
+      allow get: if isSignedIn() && (request.auth.uid == adminUid || isAdmin()) && isValidId(adminUid);
+      allow create, update, delete: if isAdmin() && isValidId(adminUid);
+    }
+
+    // Editable global app text
+    match /appConfig/{configId} {
+      allow get: if isValidId(configId);
+      allow list: if true;
+      allow create, update: if isAdmin() && isValidId(configId) && isValidAppConfig(incoming());
+      allow delete: if isAdmin() && isValidId(configId);
+    }
+
+    // Public user profiles (PII excluded)
+    match /users/{userId} {
+      allow get: if isValidId(userId);
+      allow list: if resource.data.uid is string;
+      allow create: if isVerified() && isOwner(userId) && isValidId(userId) && isValidUserProfile(incoming(), userId);
+      allow update: if isVerified() && isValidId(userId) && (
+        (isAdmin() && isValidUserProfile(incoming(), userId)) ||
+        (isOwner(userId) && isValidUserProfile(incoming(), userId) && incoming().uid == existing().uid &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'username', 'bio', 'photoUrl', 'favoriteGame', 'teamName', 'teamLogo', 'followingCount', 'updatedAt'])) ||
+        (isSignedIn() && incoming().uid == existing().uid && incoming().followersCount is number &&
+          incoming().followersCount >= 0 &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['followersCount', 'updatedAt']))
+      );
+      allow delete: if (isOwner(userId) || isAdmin()) && isValidId(userId);
+
+      // Private PII subcollection
+      match /private/{docId} {
+        allow get: if (isOwner(userId) || isAdmin()) && isValidId(userId) && isValidId(docId);
+        allow create, update: if isVerified() && (isOwner(userId) || isAdmin()) && isValidId(userId) && isValidId(docId) && isValidUserPrivate(incoming());
+        allow delete: if (isOwner(userId) || isAdmin()) && isValidId(userId) && isValidId(docId);
+      }
+
+      // Followers subcollection
+      match /followers/{followerId} {
+        allow get: if isValidId(userId) && isValidId(followerId);
+        allow list: if resource.data.followerUid is string;
+        allow create: if isVerified() && isValidId(userId) && isValidId(followerId)
+          && followerId == request.auth.uid
+          && incoming().keys().hasAll(['followerUid', 'createdAt'])
+          && incoming().keys().hasOnly(['followerUid', 'createdAt'])
+          && incoming().followerUid == request.auth.uid;
+        allow delete: if isVerified() && isValidId(userId) && isValidId(followerId)
+          && (followerId == request.auth.uid || isAdmin());
+      }
+    }
+
+    // Match Day fixtures (public readable; verified users can manage their own, admins manage all)
+    match /matches/{matchId} {
+      allow get: if isValidId(matchId);
+      allow list: if resource.data.status in ['live', 'upcoming', 'finished'];
+      allow create: if isVerified() && isValidId(matchId) && isValidMatch(incoming()) && (
+        isAdmin() ||
+        ('createdByUid' in incoming() && incoming().createdByUid == request.auth.uid)
+      );
+      allow update: if isVerified() && isValidId(matchId) && isValidMatch(incoming()) && (
+        isAdmin() ||
+        ('createdByUid' in existing() && existing().createdByUid == request.auth.uid && incoming().createdByUid == existing().createdByUid)
+      );
+      allow delete: if isVerified() && isValidId(matchId) && (
+        isAdmin() ||
+        ('createdByUid' in existing() && existing().createdByUid == request.auth.uid)
+      );
+    }
+
+    // Tournament standings (public readable, admin writable)
+    match /standings/{standingId} {
+      allow get: if isValidId(standingId);
+      allow list: if resource.data.league is string;
+      allow create, update: if isAdmin() && isValidId(standingId) && isValidStanding(incoming());
+      allow delete: if isAdmin() && isValidId(standingId);
+    }
+
+    // Live game streams (anyone can watch without invite codes)
+    match /streams/{streamId} {
+      allow get: if isValidId(streamId);
+      allow list: if resource.data.isLive in [true, false];
+      allow create: if isVerified() && isValidId(streamId) && isValidStream(incoming()) && incoming().hostUid == request.auth.uid;
+      allow update: if isVerified() && isValidId(streamId) && isValidStream(incoming()) && (
+        isAdmin() ||
+        (existing().hostUid == request.auth.uid && incoming().hostUid == existing().hostUid &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'game', 'isLive', 'viewerCount', 'lowBandwidth', 'hostAvatar']))
+      );
+      allow delete: if isVerified() && isValidId(streamId) && (existing().hostUid == request.auth.uid || isAdmin());
+
+      match /messages/{messageId} {
+        allow get: if isValidId(streamId) && isValidId(messageId);
+        allow list: if resource.data.senderUid is string;
+        allow create: if isVerified() && isValidId(streamId) && isValidId(messageId)
+          && exists(/databases/$(database)/documents/streams/$(streamId))
+          && isValidMessage(incoming());
+        allow delete: if isAdmin() && isValidId(streamId) && isValidId(messageId);
+      }
+    }
+
+    // Featured showcase live cards managed by Admin Dashboard
+    match /showcaseStreamers/{streamerId} {
+      allow get: if isValidId(streamerId);
+      allow list: if resource.data.hostName is string;
+      allow create, update: if isAdmin() && isValidId(streamerId) && isValidShowcaseStreamer(incoming());
+      allow delete: if isAdmin() && isValidId(streamerId);
+    }
+
+    // Live stream replays & highlights (created automatically after a live ends or uploaded by signed-in users)
+    match /replays/{replayId} {
+      allow get: if isValidId(replayId);
+      allow list: if resource.data.game is string;
+      allow create: if isVerified() && isValidId(replayId) && isValidReplay(incoming()) && incoming().hostUid == request.auth.uid;
+      allow update: if isValidId(replayId) && isValidReplay(incoming()) && (
+        (isVerified() && (isAdmin() || (existing().hostUid == request.auth.uid && incoming().hostUid == existing().hostUid))) ||
+        (isSignedIn() && incoming().viewsCount is number && incoming().viewsCount >= existing().viewsCount &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['viewsCount']))
+      );
+      allow delete: if isVerified() && isValidId(replayId) && (existing().hostUid == request.auth.uid || isAdmin());
+    }
+
+    // Public and private chats
+    match /chats/{chatId} {
+      allow get: if isValidId(chatId) && (
+        resource.data.type == 'public' ||
+        (isSignedIn() && request.auth.uid in resource.data.participantIds) ||
+        isAdmin()
+      );
+      allow list: if resource.data.type == 'public' || (isSignedIn() && request.auth.uid in resource.data.participantIds);
+      allow create: if isVerified() && isValidId(chatId) && isValidChatThread(incoming()) && (
+        (incoming().type == 'public' && isAdmin()) ||
+        (incoming().type == 'private' && request.auth.uid in incoming().participantIds)
+      );
+      allow update: if isVerified() && isValidId(chatId) && isValidChatThread(incoming()) && (
+        isAdmin() ||
+        ((existing().type == 'public' || request.auth.uid in existing().participantIds) &&
+          incoming().type == existing().type &&
+          incoming().participantIds == existing().participantIds &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['lastMessage', 'updatedAt']))
+      );
+      allow delete: if isAdmin() && isValidId(chatId);
+
+      match /messages/{messageId} {
+        allow get: if isValidId(chatId) && isValidId(messageId) && (
+          get(/databases/$(database)/documents/chats/$(chatId)).data.type == 'public' ||
+          (isSignedIn() && request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participantIds) ||
+          isAdmin()
+        );
+        allow list: if resource.data.senderUid is string && (
+          get(/databases/$(database)/documents/chats/$(chatId)).data.type == 'public' ||
+          (isSignedIn() && request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participantIds) ||
+          isAdmin()
+        );
+        allow create: if isVerified() && isValidId(chatId) && isValidId(messageId) && isValidMessage(incoming()) && (
+          get(/databases/$(database)/documents/chats/$(chatId)).data.type == 'public' ||
+          request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participantIds ||
+          isAdmin()
+        );
+        allow delete: if isVerified() && isValidId(chatId) && isValidId(messageId) && (existing().senderUid == request.auth.uid || isAdmin());
+      }
+    }
+
+    // Notifications (public broadcasts or user-specific alerts)
+    match /notifications/{notificationId} {
+      allow get: if isValidId(notificationId) && (
+        resource.data.targetUid == 'all' ||
+        (isSignedIn() && resource.data.targetUid == request.auth.uid) ||
+        isAdmin()
+      );
+      allow list: if resource.data.targetUid == 'all' || (isSignedIn() && resource.data.targetUid == request.auth.uid);
+      allow create: if isAdmin() && isValidId(notificationId) && isValidNotification(incoming());
+      allow delete: if isAdmin() && isValidId(notificationId);
+    }
+  }
+}
