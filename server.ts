@@ -73,7 +73,10 @@ app.use((req, res, next) => {
     res.setHeader('Access-Control-Allow-Origin', origin);
     res.setHeader('Vary', 'Origin');
     res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,DELETE,OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+    res.setHeader(
+      'Access-Control-Allow-Headers',
+      'Content-Type, Authorization, X-Stream-Id, X-Stream-Token, X-Host-Uid, X-Host-Name, X-Stream-Title, X-Game, X-Low-Bandwidth'
+    );
     res.setHeader('Access-Control-Max-Age', '86400');
   }
   if (req.method === 'OPTIONS') {
@@ -180,6 +183,130 @@ app.get('/uploads/:file', (req, res) => {
 // Active streams summary endpoint (REST fallback for low-bandwidth clients)
 app.get('/api/streams', (_req, res) => {
   res.json({ streams: serializeStreams() });
+});
+
+// Safe binary JPEG frame ingest from Android foreground MediaProjection service (zero TURN needed)
+app.post(
+  '/api/stream-frame',
+  express.raw({ type: ['image/jpeg', 'application/octet-stream'], limit: '350kb' }),
+  (req, res) => {
+    try {
+      const rawId = String(req.headers['x-stream-id'] || '').trim();
+      if (!/^[a-zA-Z0-9_-]{3,80}$/.test(rawId)) {
+        res.status(400).json({ error: 'Invalid X-Stream-Id.' });
+        return;
+      }
+      const token = String(req.headers['x-stream-token'] || '').trim().slice(0, 128);
+      const buf = req.body;
+      if (!Buffer.isBuffer(buf) || buf.length < 4 || buf.length > 350 * 1024) {
+        res.status(400).json({ error: 'Invalid JPEG frame payload.' });
+        return;
+      }
+      // Verify JPEG magic bytes (FF D8)
+      if (buf[0] !== 0xff || buf[1] !== 0xd8) {
+        res.status(415).json({ error: 'Only JPEG frames are accepted.' });
+        return;
+      }
+
+      let room = activeStreams.get(rawId);
+      if (room) {
+        if (room.streamToken && room.streamToken !== token) {
+          res.status(403).json({ error: 'Invalid stream token.' });
+          return;
+        }
+        room.mode = 'relay';
+      } else {
+        const hostUid = String(req.headers['x-host-uid'] || `android_${rawId}`).slice(0, 128);
+        const hostName = decodeHeaderValue(req.headers['x-host-name'], 'Android Streamer', 60);
+        const title = decodeHeaderValue(req.headers['x-stream-title'], 'Live Android Gameplay', 100);
+        const game = decodeHeaderValue(req.headers['x-game'], 'eFootball', 60);
+        const lowBandwidth = String(req.headers['x-low-bandwidth'] || '') === '1';
+
+        room = {
+          id: rawId,
+          hostPeerId: '',
+          hostUid,
+          hostName,
+          hostAvatar: '',
+          title,
+          game,
+          lowBandwidth,
+          mode: 'relay',
+          streamToken: token || undefined,
+          startedAt: new Date().toISOString(),
+          lastFrameAt: Date.now(),
+          viewers: new Set(),
+          recentChat: [],
+        };
+        activeStreams.set(rawId, room);
+        broadcastAll({ type: 'streams:list', streams: serializeStreams() });
+        broadcastAll({
+          type: 'notification:live',
+          notification: {
+            id: `notif_${Date.now()}`,
+            title: `${room.hostName} is LIVE!`,
+            body: `Playing ${room.game}: ${room.title}`,
+            category: 'live',
+            targetUid: 'all',
+            createdAt: new Date().toISOString(),
+          },
+        });
+      }
+
+      const now = Date.now();
+      const dataUrl = `data:image/jpeg;base64,${buf.toString('base64')}`;
+      room.lastFrameBuffer = buf;
+      room.lastFrameBase64 = dataUrl;
+      room.lastFrameAt = now;
+
+      // Broadcast frame ONLY to viewers watching this stream (plus connected host preview if any)
+      if (room.viewers.size > 0 || (room.hostPeerId && peers.has(room.hostPeerId))) {
+        broadcastStreamRoom(rawId, {
+          type: 'stream:frame',
+          streamId: rawId,
+          frame: dataUrl,
+          ts: now,
+        });
+      }
+
+      res.status(200).json({ ok: true, viewers: room.viewers.size });
+    } catch (err) {
+      console.error('Stream frame error:', err);
+      res.status(500).json({ error: 'Failed to process frame.' });
+    }
+  }
+);
+
+// Stop a native relay stream cleanly (called by Android Stop action or app button)
+app.post('/api/stream-frame/stop', (req, res) => {
+  const rawId = String(req.body?.streamId || req.headers['x-stream-id'] || '').trim();
+  const token = String(req.body?.streamToken || req.headers['x-stream-token'] || '').trim();
+  const room = activeStreams.get(rawId);
+  if (!room) {
+    res.json({ ok: true });
+    return;
+  }
+  if (room.streamToken && room.streamToken !== token) {
+    res.status(403).json({ error: 'Invalid stream token.' });
+    return;
+  }
+  broadcastStreamRoom(rawId, { type: 'stream:ended', streamId: rawId });
+  activeStreams.delete(rawId);
+  broadcastAll({ type: 'streams:list', streams: serializeStreams() });
+  res.json({ ok: true });
+});
+
+// Latest frame JPEG fallback
+app.get('/api/stream-frame/:streamId', (req, res) => {
+  const rawId = String(req.params.streamId || '').trim();
+  const room = activeStreams.get(rawId);
+  if (!room || !room.lastFrameBuffer) {
+    res.status(404).end();
+    return;
+  }
+  res.setHeader('Content-Type', 'image/jpeg');
+  res.setHeader('Cache-Control', 'no-store');
+  res.send(room.lastFrameBuffer);
 });
 
 // AI Assistant endpoint using @google/genai Interactions API (model: gemini-helium)
@@ -334,6 +461,11 @@ interface LiveStreamRoom {
   title: string;
   game: string;
   lowBandwidth: boolean;
+  mode: 'webrtc' | 'relay';
+  streamToken?: string;
+  lastFrameBuffer?: Buffer;
+  lastFrameBase64?: string;
+  lastFrameAt?: number;
   startedAt: string;
   viewers: Set<string>;
   recentChat: Array<{
@@ -349,6 +481,16 @@ interface LiveStreamRoom {
 const peers = new Map<string, PeerState>();
 const activeStreams = new Map<string, LiveStreamRoom>();
 
+function decodeHeaderValue(raw: string | string[] | undefined, fallback: string, maxLen: number): string {
+  const val = Array.isArray(raw) ? raw[0] : raw;
+  if (!val) return fallback;
+  try {
+    return decodeURIComponent(val).trim().slice(0, maxLen) || fallback;
+  } catch {
+    return String(val).trim().slice(0, maxLen) || fallback;
+  }
+}
+
 function serializeStreams() {
   return Array.from(activeStreams.values()).map((room) => ({
     id: room.id,
@@ -358,6 +500,7 @@ function serializeStreams() {
     title: room.title,
     game: room.game,
     lowBandwidth: room.lowBandwidth,
+    mode: room.mode,
     isLive: true,
     viewerCount: room.viewers.size,
     startedAt: room.startedAt,
@@ -439,14 +582,29 @@ function stopHostedStream(peer: PeerState) {
   peer.hostingStreamId = null;
 }
 
-// Keep connections alive through mobile proxies
+// Keep connections alive through mobile proxies & expire stale relay broadcasts
 const heartbeat = setInterval(() => {
+  const now = Date.now();
+  let removedAny = false;
+  for (const [id, room] of activeStreams.entries()) {
+    if (room.mode === 'relay') {
+      const refTime = room.lastFrameAt || new Date(room.startedAt).getTime();
+      if (now - refTime > 25000) {
+        broadcastStreamRoom(id, { type: 'stream:ended', streamId: id });
+        activeStreams.delete(id);
+        removedAny = true;
+      }
+    }
+  }
+  if (removedAny) {
+    broadcastAll({ type: 'streams:list', streams: serializeStreams() });
+  }
   for (const peer of peers.values()) {
     if (peer.socket.readyState === WebSocket.OPEN) {
       peer.socket.ping();
     }
   }
-}, 25000);
+}, 10000);
 
 wss.on('close', () => clearInterval(heartbeat));
 
@@ -514,6 +672,7 @@ wss.on('connection', (socket, req) => {
         const streamId = /^[a-zA-Z0-9_-]{3,80}$/.test(requestedId)
           ? requestedId
           : `live_${crypto.randomBytes(6).toString('hex')}`;
+        const mode = msg.mode === 'relay' ? 'relay' : 'webrtc';
         const room: LiveStreamRoom = {
           id: streamId,
           hostPeerId: peer.peerId,
@@ -523,7 +682,13 @@ wss.on('connection', (socket, req) => {
           title: String(msg.title || 'Live Gaming Stream').slice(0, 100),
           game: String(msg.game || 'eFootball').slice(0, 60),
           lowBandwidth: Boolean(msg.lowBandwidth),
+          mode,
+          streamToken:
+            typeof msg.streamToken === 'string' && msg.streamToken.trim()
+              ? msg.streamToken.trim().slice(0, 128)
+              : undefined,
           startedAt: new Date().toISOString(),
+          lastFrameAt: mode === 'relay' ? Date.now() : undefined,
           viewers: new Set(),
           recentChat: [],
         };
@@ -574,10 +739,19 @@ wss.on('connection', (socket, req) => {
         sendJson(socket, {
           type: 'stream:joined',
           streamId,
+          mode: room.mode,
           viewerCount: room.viewers.size,
           recentChat: room.recentChat.slice(-40),
           hostPeerId: room.hostPeerId,
         });
+        if (room.mode === 'relay' && room.lastFrameBase64) {
+          sendJson(socket, {
+            type: 'stream:frame',
+            streamId,
+            frame: room.lastFrameBase64,
+            ts: room.lastFrameAt || Date.now(),
+          });
+        }
         broadcastStreamRoom(streamId, {
           type: 'stream:viewers',
           streamId,
@@ -729,7 +903,16 @@ wss.on('connection', (socket, req) => {
   });
 
   socket.on('close', () => {
-    stopHostedStream(peer);
+    // Keep active Android relay streams alive even when WebView disconnects while gaming in background
+    if (peer.hostingStreamId) {
+      const hosted = activeStreams.get(peer.hostingStreamId);
+      if (hosted && hosted.mode === 'relay') {
+        hosted.hostPeerId = '';
+        peer.hostingStreamId = null;
+      } else {
+        stopHostedStream(peer);
+      }
+    }
     for (const streamId of Array.from(peer.joinedStreams)) {
       removeViewerFromStream(peer, streamId);
     }

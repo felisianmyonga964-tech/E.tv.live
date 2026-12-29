@@ -202,6 +202,20 @@ service cloud.firestore {
         && data.viewsCount is number && data.viewsCount >= 0;
     }
 
+    function isValidExternalLive(data) {
+      return data.keys().hasAll(['platform', 'title', 'hostUid', 'hostName', 'url', 'game'])
+        && data.keys().hasOnly(['platform', 'title', 'hostUid', 'hostName', 'hostAvatar', 'url', 'embedId', 'game', 'createdAt'])
+        && data.platform in ['youtube', 'tiktok']
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 100
+        && data.hostUid is string && data.hostUid.size() <= 128 && data.hostUid.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.hostName is string && data.hostName.size() >= 1 && data.hostName.size() <= 60
+        && isOptionalString(data, 'hostAvatar', 180000)
+        && data.url is string && data.url.size() >= 8 && data.url.size() <= 500
+        && data.url.matches('^https://.*$')
+        && isOptionalString(data, 'embedId', 32)
+        && data.game is string && data.game.size() >= 1 && data.game.size() <= 60;
+    }
+
     function isValidChatThread(data) {
       return data.keys().hasAll(['type', 'title', 'participantIds'])
         && data.keys().hasOnly(['type', 'title', 'category', 'participantIds', 'lastMessage', 'updatedAt'])
@@ -352,6 +366,17 @@ service cloud.firestore {
           incoming().diff(existing()).affectedKeys().hasOnly(['viewsCount']))
       );
       allow delete: if isSignedIn() && isValidId(replayId) && (existing().hostUid == request.auth.uid || isAdmin());
+    }
+
+    // Shared YouTube & TikTok live stream links
+    match /externalLives/{liveId} {
+      allow get: if isValidId(liveId);
+      allow list: if resource.data.platform in ['youtube', 'tiktok'];
+      allow create: if isSignedIn() && isValidId(liveId) && isValidExternalLive(incoming()) && incoming().hostUid == request.auth.uid;
+      allow update: if isSignedIn() && isValidId(liveId) && isValidExternalLive(incoming()) && (
+        isAdmin() || (existing().hostUid == request.auth.uid && incoming().hostUid == existing().hostUid)
+      );
+      allow delete: if isSignedIn() && isValidId(liveId) && (existing().hostUid == request.auth.uid || isAdmin());
     }
 
     // Public and private chats

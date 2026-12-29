@@ -24,13 +24,19 @@ import org.json.JSONObject;
 /**
  * Main Capacitor Android Activity for E_ LIVE TV.
  * Exposes window.AndroidMediaProjection to the React app so hosts can trigger
- * native Android MediaProjection screen capture and foreground broadcasting.
+ * native Android MediaProjection screen capture and real background frame streaming.
  */
 public class MainActivity extends BridgeActivity {
     private static final int REQ_POST_NOTIFICATIONS = 4108;
 
     private String pendingStreamId = "";
+    private String pendingApiBaseUrl = "";
+    private String pendingHostName = "Android Streamer";
     private String pendingGame = "Game Screen";
+    private String pendingToken = "";
+    private String pendingHostUid = "";
+    private String pendingTitle = "Live Gameplay";
+    private boolean pendingLowBandwidth = false;
 
     private ActivityResultLauncher<Intent> screenCaptureLauncher;
     private BroadcastReceiver statusReceiver;
@@ -55,7 +61,13 @@ public class MainActivity extends BridgeActivity {
                     serviceIntent.putExtra(ScreenCaptureService.EXTRA_RESULT_CODE, result.getResultCode());
                     serviceIntent.putExtra(ScreenCaptureService.EXTRA_RESULT_DATA, result.getData());
                     serviceIntent.putExtra(ScreenCaptureService.EXTRA_STREAM_ID, pendingStreamId);
+                    serviceIntent.putExtra(ScreenCaptureService.EXTRA_API_URL, pendingApiBaseUrl);
+                    serviceIntent.putExtra(ScreenCaptureService.EXTRA_HOST_NAME, pendingHostName);
                     serviceIntent.putExtra(ScreenCaptureService.EXTRA_GAME, pendingGame);
+                    serviceIntent.putExtra(ScreenCaptureService.EXTRA_STREAM_TOKEN, pendingToken);
+                    serviceIntent.putExtra(ScreenCaptureService.EXTRA_HOST_UID, pendingHostUid);
+                    serviceIntent.putExtra(ScreenCaptureService.EXTRA_STREAM_TITLE, pendingTitle);
+                    serviceIntent.putExtra(ScreenCaptureService.EXTRA_LOW_BANDWIDTH, pendingLowBandwidth);
 
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                         startForegroundService(serviceIntent);
@@ -137,13 +149,33 @@ public class MainActivity extends BridgeActivity {
 
         @JavascriptInterface
         public void startCapture(String streamId) {
-            startCapture(streamId, "", "", "Game Screen");
+            startCapture(streamId, "", "Android Streamer", "Game Screen", "", "", "Live Gameplay", false);
         }
 
         @JavascriptInterface
-        public void startCapture(String streamId, String wsServerUrl, String hostName, String game) {
+        public void startCapture(String streamId, String apiBaseUrl, String hostName, String game) {
+            startCapture(streamId, apiBaseUrl, hostName, game, "", "", game + " Live Gameplay", false);
+        }
+
+        @JavascriptInterface
+        public void startCapture(
+            String streamId,
+            String apiBaseUrl,
+            String hostName,
+            String game,
+            String streamToken,
+            String hostUid,
+            String streamTitle,
+            boolean lowBandwidth
+        ) {
             pendingStreamId = streamId != null ? streamId : ("live_" + System.currentTimeMillis());
+            pendingApiBaseUrl = apiBaseUrl != null ? apiBaseUrl.trim() : "";
+            pendingHostName = (hostName != null && !hostName.isEmpty()) ? hostName : "Android Streamer";
             pendingGame = (game != null && !game.isEmpty()) ? game : "Game Screen";
+            pendingToken = streamToken != null ? streamToken : "";
+            pendingHostUid = hostUid != null ? hostUid : "";
+            pendingTitle = (streamTitle != null && !streamTitle.isEmpty()) ? streamTitle : (pendingGame + " Live Gameplay");
+            pendingLowBandwidth = lowBandwidth;
 
             runOnUiThread(() -> {
                 ensureNotificationPermission();

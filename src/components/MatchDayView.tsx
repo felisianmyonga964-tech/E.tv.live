@@ -22,7 +22,8 @@ import {
   StandingRow,
   UserProfile,
 } from '../types';
-import { db } from '../lib/firebase';
+import { signInAnonymously } from 'firebase/auth';
+import { auth, db } from '../lib/firebase';
 import { apiUrl, hasConfiguredBackend } from '../lib/apiBase';
 import { signaling } from '../lib/wsClient';
 import { TeamCrest } from './BrandMark';
@@ -64,6 +65,7 @@ export const MatchDayView: React.FC<MatchDayViewProps> = ({
   const [showPostModal, setShowPostModal] = useState(false);
   const [savingPost, setSavingPost] = useState(false);
   const [postError, setPostError] = useState('');
+  const [actionError, setActionError] = useState('');
   const [postDraft, setPostDraft] = useState<MatchItem>({
     id: `match_${Date.now()}`,
     homeTeam: '',
@@ -158,11 +160,8 @@ export const MatchDayView: React.FC<MatchDayViewProps> = ({
           <button
             type="button"
             onClick={() => {
-              if (!isSignedIn) {
-                onRequestSignIn();
-                return;
-              }
               setPostError('');
+              setActionError('');
               setPostDraft({
                 id: `match_${Date.now()}`,
                 homeTeam: currentUser?.teamName || '',
@@ -423,73 +422,107 @@ export const MatchDayView: React.FC<MatchDayViewProps> = ({
               </div>
             </div>
 
-            {isAdmin || (currentUser?.uid && selectedMatch.createdByUid === currentUser.uid) ? (
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-950/75 border border-yellow-400/30 p-2.5 text-xs">
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      const updated: MatchItem = {
-                        ...selectedMatch,
-                        homeScore: selectedMatch.homeScore + 1,
-                        status: 'live',
-                      };
-                      const { id, ...data } = updated;
-                      await setDoc(doc(db, 'matches', id), { ...data, updatedAt: serverTimestamp() });
-                      onMatchSaved(updated);
-                      setSelectedMatch(updated);
-                      signaling.send({ type: 'match:broadcast' });
-                    }}
-                    className="rounded-lg bg-emerald-700 px-2.5 py-1.5 text-[11px] font-bold text-white"
-                  >
-                    +1 {selectedMatch.homeShort}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      const updated: MatchItem = {
-                        ...selectedMatch,
-                        awayScore: selectedMatch.awayScore + 1,
-                        status: 'live',
-                      };
-                      const { id, ...data } = updated;
-                      await setDoc(doc(db, 'matches', id), { ...data, updatedAt: serverTimestamp() });
-                      onMatchSaved(updated);
-                      setSelectedMatch(updated);
-                      signaling.send({ type: 'match:broadcast' });
-                    }}
-                    className="rounded-lg bg-emerald-700 px-2.5 py-1.5 text-[11px] font-bold text-white"
-                  >
-                    +1 {selectedMatch.awayShort}
-                  </button>
+            {isAdmin ||
+            Boolean(
+              (currentUser?.uid || auth.currentUser?.uid) &&
+                selectedMatch.createdByUid === (currentUser?.uid || auth.currentUser?.uid)
+            ) ? (
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-950/75 border border-yellow-400/30 p-2.5 text-xs">
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        setActionError('');
+                        try {
+                          const updated: MatchItem = {
+                            ...selectedMatch,
+                            homeScore: Math.min(99, selectedMatch.homeScore + 1),
+                            status: 'live',
+                          };
+                          const { id, ...rawData } = updated;
+                          const cleanData = Object.fromEntries(
+                            Object.entries(rawData).filter(([, v]) => v !== undefined)
+                          );
+                          await setDoc(doc(db, 'matches', id), {
+                            ...cleanData,
+                            updatedAt: serverTimestamp(),
+                          });
+                          onMatchSaved(updated);
+                          setSelectedMatch(updated);
+                          signaling.send({ type: 'match:broadcast' });
+                        } catch {
+                          setActionError('Imeshindwa kusasisha matokeo. Jaribu tena.');
+                        }
+                      }}
+                      className="rounded-lg bg-emerald-700 px-2.5 py-1.5 text-[11px] font-bold text-white"
+                    >
+                      +1 {selectedMatch.homeShort}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        setActionError('');
+                        try {
+                          const updated: MatchItem = {
+                            ...selectedMatch,
+                            awayScore: Math.min(99, selectedMatch.awayScore + 1),
+                            status: 'live',
+                          };
+                          const { id, ...rawData } = updated;
+                          const cleanData = Object.fromEntries(
+                            Object.entries(rawData).filter(([, v]) => v !== undefined)
+                          );
+                          await setDoc(doc(db, 'matches', id), {
+                            ...cleanData,
+                            updatedAt: serverTimestamp(),
+                          });
+                          onMatchSaved(updated);
+                          setSelectedMatch(updated);
+                          signaling.send({ type: 'match:broadcast' });
+                        } catch {
+                          setActionError('Imeshindwa kusasisha matokeo. Jaribu tena.');
+                        }
+                      }}
+                      className="rounded-lg bg-emerald-700 px-2.5 py-1.5 text-[11px] font-bold text-white"
+                    >
+                      +1 {selectedMatch.awayShort}
+                    </button>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPostDraft(selectedMatch);
+                        setPostError('');
+                        setSelectedMatch(null);
+                        setShowPostModal(true);
+                      }}
+                      className="rounded-lg bg-sky-600/40 border border-sky-400/40 px-3 py-1.5 text-[11px] font-bold text-white"
+                    >
+                      Edit
+                    </button>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        setActionError('');
+                        try {
+                          await deleteDoc(doc(db, 'matches', selectedMatch.id));
+                          onMatchDeleted(selectedMatch.id);
+                          signaling.send({ type: 'match:broadcast' });
+                          setSelectedMatch(null);
+                        } catch {
+                          setActionError('Imeshindwa kufuta mechi hii.');
+                        }
+                      }}
+                      className="rounded-lg bg-red-950 border border-red-500/40 p-1.5 text-red-300"
+                      aria-label="Delete match day"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
                 </div>
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setPostDraft(selectedMatch);
-                      setPostError('');
-                      setSelectedMatch(null);
-                      setShowPostModal(true);
-                    }}
-                    className="rounded-lg bg-sky-600/40 border border-sky-400/40 px-3 py-1.5 text-[11px] font-bold text-white"
-                  >
-                    Edit
-                  </button>
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      await deleteDoc(doc(db, 'matches', selectedMatch.id)).catch(() => {});
-                      onMatchDeleted(selectedMatch.id);
-                      signaling.send({ type: 'match:broadcast' });
-                      setSelectedMatch(null);
-                    }}
-                    className="rounded-lg bg-red-950 border border-red-500/40 p-1.5 text-red-300"
-                    aria-label="Delete match day"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
-                </div>
+                {actionError ? <p className="text-[11px] text-red-300 font-semibold">{actionError}</p> : null}
               </div>
             ) : null}
 
@@ -573,21 +606,40 @@ export const MatchDayView: React.FC<MatchDayViewProps> = ({
               }
               setSavingPost(true);
               setPostError('');
-              const id = postDraft.id.replace(/[^a-zA-Z0-9_-]/g, '') || `match_${Date.now()}`;
-              const clean: MatchItem = {
-                ...postDraft,
-                id,
-                homeTeam: postDraft.homeTeam.trim().slice(0, 60),
-                awayTeam: postDraft.awayTeam.trim().slice(0, 60),
-                homeShort: (postDraft.homeShort || postDraft.homeTeam.slice(0, 3)).toUpperCase().slice(0, 6),
-                awayShort: (postDraft.awayShort || postDraft.awayTeam.slice(0, 3)).toUpperCase().slice(0, 6),
-                createdByUid: postDraft.createdByUid || currentUser?.uid,
-                createdByName: postDraft.createdByName || currentUser?.displayName || 'Player',
-              };
-              const { id: _ignore, ...data } = clean;
               try {
+                let activeUser = auth.currentUser;
+                if (!activeUser) {
+                  const cred = await signInAnonymously(auth);
+                  activeUser = cred.user;
+                }
+                const id = postDraft.id.replace(/[^a-zA-Z0-9_-]/g, '') || `match_${Date.now()}`;
+                const homeScore = Math.max(0, Math.min(99, Math.floor(Number(postDraft.homeScore) || 0)));
+                const awayScore = Math.max(0, Math.min(99, Math.floor(Number(postDraft.awayScore) || 0)));
+                const clean: MatchItem = {
+                  ...postDraft,
+                  id,
+                  homeTeam: postDraft.homeTeam.trim().slice(0, 60),
+                  awayTeam: postDraft.awayTeam.trim().slice(0, 60),
+                  homeShort: (postDraft.homeShort || postDraft.homeTeam.slice(0, 3)).toUpperCase().slice(0, 6),
+                  awayShort: (postDraft.awayShort || postDraft.awayTeam.slice(0, 3)).toUpperCase().slice(0, 6),
+                  homeScore,
+                  awayScore,
+                  league: (postDraft.league || 'eFootball League').trim().slice(0, 60),
+                  kickoffLabel: (postDraft.kickoffLabel || 'Today 20:00').trim().slice(0, 40),
+                  venue: (postDraft.venue || 'E_ LIVE TV Arena').trim().slice(0, 80),
+                  createdByUid: postDraft.createdByUid || activeUser.uid,
+                  createdByName:
+                    postDraft.createdByName ||
+                    currentUser?.displayName ||
+                    activeUser.displayName ||
+                    `Player ${activeUser.uid.slice(0, 4).toUpperCase()}`,
+                };
+                const { id: _ignore, ...rawData } = clean;
+                const cleanData = Object.fromEntries(
+                  Object.entries(rawData).filter(([, v]) => v !== undefined)
+                );
                 await setDoc(doc(db, 'matches', id), {
-                  ...data,
+                  ...cleanData,
                   updatedAt: serverTimestamp(),
                 });
                 onMatchSaved(clean);

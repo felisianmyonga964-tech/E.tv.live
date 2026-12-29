@@ -15,6 +15,7 @@ import {
   Save,
   Shield,
   Trash2,
+  Users,
   X,
 } from 'lucide-react';
 import {
@@ -26,6 +27,7 @@ import {
   ShowcaseStreamer,
   StandingRow,
   SUPPORTED_GAMES,
+  UserProfile,
 } from '../types';
 import { db, handleFirestoreError, OperationType } from '../lib/firebase';
 import { signaling } from '../lib/wsClient';
@@ -50,7 +52,9 @@ interface AdminDashboardProps {
   activeStreams: LiveStream[];
   chatThreads: ChatThread[];
   notifications: NotificationItem[];
+  joinedUsers: UserProfile[];
   onClose: () => void;
+  onRefreshUsers: () => void;
   onConfigSaved: (cfg: AppConfig) => void;
   onMatchSaved: (match: MatchItem) => void;
   onMatchDeleted: (id: string) => void;
@@ -73,7 +77,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   activeStreams,
   chatThreads,
   notifications,
+  joinedUsers,
   onClose,
+  onRefreshUsers,
   onConfigSaved,
   onMatchSaved,
   onMatchDeleted,
@@ -85,7 +91,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   onThreadDeleted,
   onNotificationDeleted,
 }) => {
-  const [tab, setTab] = useState<'text' | 'matches' | 'live' | 'standings' | 'chats' | 'notify'>('text');
+  const [tab, setTab] = useState<'text' | 'matches' | 'live' | 'standings' | 'chats' | 'users' | 'notify'>('text');
+  const [userSearch, setUserSearch] = useState('');
   const [cfgForm, setCfgForm] = useState<AppConfig>(config);
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
@@ -600,6 +607,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             ['live', 'Live Cards'],
             ['standings', 'Tournament Table'],
             ['chats', 'Chat Rooms'],
+            ['users', `Watu (${joinedUsers.length})`],
             ['notify', 'Push Alerts'],
           ] as const).map(([key, label]) => (
             <button
@@ -1398,6 +1406,66 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     </button>
                   </div>
                 ))}
+              </div>
+            </div>
+          ) : null}
+
+          {/* TAB 7: JOINED USERS (WATU WALIOINGIA) */}
+          {tab === 'users' ? (
+            <div className="space-y-3 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 font-extrabold text-[#ffd600]">
+                  <Users className="w-4 h-4" />
+                  Watu Walioingia ({joinedUsers.length})
+                </div>
+                <button
+                  type="button"
+                  onClick={onRefreshUsers}
+                  className="blue-action rounded-lg px-3 py-1.5 text-[11px] font-bold"
+                >
+                  Refresh List
+                </button>
+              </div>
+              <input
+                type="text"
+                value={userSearch}
+                onChange={(e) => setUserSearch(e.target.value)}
+                placeholder="Tafuta jina, @username, au timu…"
+                className="w-full rounded-xl bg-slate-950 border border-sky-500/40 px-3.5 py-2.5 text-white"
+              />
+              <div className="space-y-2 max-h-[55vh] overflow-y-auto pr-1">
+                {joinedUsers
+                  .filter((u) => {
+                    const q = userSearch.trim().toLowerCase();
+                    if (!q) return true;
+                    return `${u.displayName} ${u.username} ${u.teamName || ''} ${u.favoriteGame || ''}`
+                      .toLowerCase()
+                      .includes(q);
+                  })
+                  .map((u) => (
+                    <div
+                      key={u.uid}
+                      className="rounded-xl bg-slate-950/75 border border-sky-500/25 p-3 flex items-center gap-3"
+                    >
+                      <AvatarImage src={u.photoUrl} name={u.displayName} size={40} />
+                      <div className="min-w-0 flex-1">
+                        <div className="font-extrabold text-white truncate">{u.displayName}</div>
+                        <div className="text-[11px] text-sky-300 truncate">
+                          @{u.username} · {u.favoriteGame || 'eFootball'}
+                          {u.teamName ? ` · ${u.teamName}` : ''}
+                        </div>
+                      </div>
+                      <div className="text-right text-[10px] text-slate-400 shrink-0 tabular-nums">
+                        <div className="text-[#ffd600] font-bold">{u.followersCount} followers</div>
+                        <div className="truncate max-w-[90px]">{u.uid.slice(0, 8)}</div>
+                      </div>
+                    </div>
+                  ))}
+                {joinedUsers.length === 0 ? (
+                  <div className="rounded-xl bg-slate-950/60 border border-sky-500/25 p-6 text-center text-slate-400">
+                    Hakuna watumiaji waliopatikana bado.
+                  </div>
+                ) : null}
               </div>
             </div>
           ) : null}

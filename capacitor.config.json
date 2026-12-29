@@ -4,6 +4,7 @@
   "webDir": "dist",
   "backgroundColor": "#020614",
   "server": {
+    "url": "https://e-live-tv.ai.studio/?mode=live",
     "androidScheme": "https",
     "cleartext": false
   },

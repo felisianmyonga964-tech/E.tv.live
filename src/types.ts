@@ -113,6 +113,7 @@ export interface LiveStream {
   isLive: boolean;
   viewerCount: number;
   lowBandwidth: boolean;
+  mode?: 'webrtc' | 'relay';
   startedAt: string;
 }
 
@@ -129,6 +130,19 @@ export interface LiveReplay {
   thumbnailUrl?: string;
   durationSec: number;
   viewsCount: number;
+  createdAt: string;
+}
+
+export interface ExternalLive {
+  id: string;
+  platform: 'youtube' | 'tiktok';
+  title: string;
+  hostUid: string;
+  hostName: string;
+  hostAvatar?: string;
+  url: string;
+  embedId?: string;
+  game: string;
   createdAt: string;
 }
 

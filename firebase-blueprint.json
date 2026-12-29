@@ -219,6 +219,23 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["hostName", "title", "game", "viewerCount"]
+    },
+    "ExternalLive": {
+      "title": "ExternalLive",
+      "description": "Shared YouTube or TikTok live stream link displayed inside the Live Arena.",
+      "type": "object",
+      "properties": {
+        "platform": { "type": "string", "enum": ["youtube", "tiktok"] },
+        "title": { "type": "string", "maxLength": 100 },
+        "hostUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "hostName": { "type": "string", "maxLength": 60 },
+        "hostAvatar": { "type": "string", "maxLength": 180000 },
+        "url": { "type": "string", "maxLength": 500 },
+        "embedId": { "type": "string", "maxLength": 32 },
+        "game": { "type": "string", "maxLength": 60 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["platform", "title", "hostUid", "hostName", "url", "game"]
     }
   },
   "firestore": {
@@ -261,6 +278,10 @@
     "/replays/{replayId}": {
       "schema": { "$ref": "#/entities/LiveReplay" },
       "description": "Post-live highlights and stream replays."
+    },
+    "/externalLives/{liveId}": {
+      "schema": { "$ref": "#/entities/ExternalLive" },
+      "description": "Shared YouTube and TikTok live stream links."
     },
     "/chats/{chatId}": {
       "schema": { "$ref": "#/entities/ChatThread" },

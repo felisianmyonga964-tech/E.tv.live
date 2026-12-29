@@ -11,6 +11,7 @@ import {
   serverTimestamp,
   setDoc,
   updateDoc,
+  where,
 } from 'firebase/firestore';
 import {
   Bell,
@@ -27,7 +28,9 @@ import {
   WifiLow,
 } from 'lucide-react';
 import { SUPPORTED_GAMES, UserProfile } from '../types';
+import { signInAnonymously } from 'firebase/auth';
 import {
+  auth,
   db,
   handleFirestoreError,
   OperationType,
@@ -50,6 +53,9 @@ interface ProfileViewProps {
   onSignOut: () => void;
   onProfileUpdated: (updated: UserProfile) => void;
   onOpenAdmin: () => void;
+  isCompactLiveMode?: boolean;
+  isLiveCompanionDefault?: boolean;
+  onToggleFullApp?: () => void;
 }
 
 export const ProfileView: React.FC<ProfileViewProps> = ({
@@ -63,6 +69,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   onSignOut,
   onProfileUpdated,
   onOpenAdmin,
+  isCompactLiveMode = false,
+  isLiveCompanionDefault = false,
+  onToggleFullApp,
 }) => {
   const [displayName, setDisplayName] = useState(profile?.displayName || '');
   const [username, setUsername] = useState(profile?.username || '');
@@ -114,7 +123,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
   useEffect(() => {
     if (!isSignedIn || !profile?.uid) return;
-    getDocs(query(collection(db, 'users'), limit(20)))
+    getDocs(query(collection(db, 'users'), where('uid', '!=', ''), limit(20)))
       .then(async (snap) => {
         const others = snap.docs
           .map((d) => d.data() as UserProfile)
@@ -168,26 +177,40 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!profile) return;
     setSaving(true);
     setStatusMsg('');
     setErrorMsg('');
 
-    const cleanUsername = username.replace(/[^a-zA-Z0-9_.-]/g, '').slice(0, 32) || `player_${profile.uid.slice(0, 6)}`;
-    const updated: UserProfile = {
-      ...profile,
-      displayName: displayName.trim().slice(0, 60) || profile.displayName,
-      username: cleanUsername,
-      bio: bio.trim().slice(0, 240),
-      favoriteGame,
-      teamName: teamName.trim().slice(0, 40),
-      teamLogo,
-      photoUrl,
-    };
-
     try {
+      let activeUser = auth.currentUser;
+      if (!activeUser) {
+        const cred = await signInAnonymously(auth);
+        activeUser = cred.user;
+      }
+      const uid = profile?.uid || activeUser.uid;
+      const defaultName =
+        profile?.displayName ||
+        activeUser.displayName ||
+        `Player ${uid.slice(0, 4).toUpperCase()}`;
+      const cleanUsername =
+        username.replace(/[^a-zA-Z0-9_.-]/g, '').slice(0, 32) ||
+        profile?.username ||
+        `player_${uid.slice(0, 6)}`;
+      const updated: UserProfile = {
+        uid,
+        displayName: displayName.trim().slice(0, 60) || defaultName,
+        username: cleanUsername.length >= 2 ? cleanUsername : `player_${uid.slice(0, 6)}`,
+        bio: bio.trim().slice(0, 240),
+        favoriteGame,
+        teamName: teamName.trim().slice(0, 40),
+        teamLogo,
+        photoUrl,
+        followersCount: profile?.followersCount ?? 0,
+        followingCount: profile?.followingCount ?? 0,
+      };
+
       await setDoc(
-        doc(db, 'users', profile.uid),
+        doc(db, 'users', updated.uid),
         {
           uid: updated.uid,
           displayName: updated.displayName,
@@ -412,12 +435,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             PLAYER PROFILE
           </h2>
 
-          {!isSignedIn ? (
-            <div className="text-xs text-slate-300 py-4">
-              Inaunganisha profile yako moja kwa moja… Unaweza kubadili jina, picha, na logo ya timu yako muda wowote.
-            </div>
-          ) : (
-            <form onSubmit={handleSave} className="space-y-3">
+          <form onSubmit={handleSave} className="space-y-3">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-bold text-sky-200 mb-1">Display Name</label>
@@ -532,7 +550,6 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 {saving ? 'Saving…' : 'Save Profile'}
               </button>
             </form>
-          )}
         </div>
 
         {/* Settings: 3GB RAM Data Saver, Push, PWA Install, Setup Guide */}
@@ -543,6 +560,26 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           >
             ANDROID & APP SETTINGS
           </h2>
+
+          {isLiveCompanionDefault && onToggleFullApp ? (
+            <div className="rounded-xl bg-sky-950/70 border border-yellow-400/40 p-3 space-y-2 text-[11px] text-sky-100">
+              <p>
+                <strong className="text-[#ffd600]">
+                  {isCompactLiveMode ? 'Live & Screen Share Mode:' : 'App Kamili Mode:'}
+                </strong>{' '}
+                {isCompactLiveMode
+                  ? 'App hii ya Android imefunguliwa kwa ajili ya kuona Live na kushare screen tu (kujiunga na usimamizi wote ni kwenye Web).'
+                  : 'Unaona tab zote za Home, Live, Match Day, Chat na Profile ndani ya APK.'}
+              </p>
+              <button
+                type="button"
+                onClick={onToggleFullApp}
+                className="blue-action rounded-lg px-3 py-1.5 text-[11px] font-bold"
+              >
+                {isCompactLiveMode ? 'Fungua App Kamili' : 'Rudi Live Mode Pekee'}
+              </button>
+            </div>
+          ) : null}
 
           <label className="flex items-center justify-between gap-3 rounded-xl bg-slate-950/70 border border-sky-500/30 p-3 cursor-pointer">
             <div className="flex items-center gap-2.5">

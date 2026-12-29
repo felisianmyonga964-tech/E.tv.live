@@ -26,6 +26,7 @@ import {
   ADMIN_EMAIL,
   AppConfig,
   ChatThread,
+  ExternalLive,
   LiveReplay,
   LiveStream,
   MatchItem,
@@ -64,6 +65,7 @@ import { AdminDashboard } from './components/AdminDashboard';
 import { AuthModal } from './components/AuthModal';
 import { useOnlineStatus } from './hooks/usePWAInstall';
 import { formatRelativeTime } from './lib/mediaUtils';
+import { isCapacitorNative } from './lib/apiBase';
 
 // Error boundary so Firestore or runtime errors surface gracefully
 class AppErrorBoundary extends Component<
@@ -102,7 +104,14 @@ class AppErrorBoundary extends Component<
 }
 
 function ELiveTvApp() {
-  const [activeTab, setActiveTab] = useState<TabId>('home');
+  const isLiveCompanionDefault =
+    isCapacitorNative() ||
+    (typeof window !== 'undefined' &&
+      new URLSearchParams(window.location.search).get('mode') === 'live');
+  const [showFullApp, setShowFullApp] = useState(false);
+  const isCompactLiveMode = isLiveCompanionDefault && !showFullApp;
+
+  const [activeTab, setActiveTab] = useState<TabId>(isLiveCompanionDefault ? 'live' : 'home');
   const [authReady, setAuthReady] = useState(false);
   const [fbUser, setFbUser] = useState<User | null>(null);
   const [isEmailVerified, setIsEmailVerified] = useState(false);
@@ -125,6 +134,8 @@ function ELiveTvApp() {
   );
   const [streams, setStreams] = useState<LiveStream[]>([]);
   const [replays, setReplays] = useState<LiveReplay[]>([]);
+  const [externalLives, setExternalLives] = useState<ExternalLive[]>([]);
+  const [joinedUsers, setJoinedUsers] = useState<UserProfile[]>([]);
   const [onlineCount, setOnlineCount] = useState(1);
 
   const [unreadChat, setUnreadChat] = useState(0);
@@ -321,6 +332,35 @@ function ELiveTvApp() {
     }
 
     try {
+      const extSnap = await getDocs(
+        query(collection(db, 'externalLives'), where('platform', 'in', ['youtube', 'tiktok']), limit(30))
+      );
+      setExternalLives(
+        extSnap.docs.map((d) => {
+          const data = d.data();
+          return {
+            ...(data as Omit<ExternalLive, 'id' | 'createdAt'>),
+            id: d.id,
+            createdAt: data.createdAt?.toDate
+              ? data.createdAt.toDate().toISOString()
+              : new Date().toISOString(),
+          };
+        })
+      );
+    } catch {
+      // ignore
+    }
+
+    try {
+      const uSnap = await getDocs(query(collection(db, 'users'), where('uid', '!=', ''), limit(100)));
+      if (!uSnap.empty) {
+        setJoinedUsers(uSnap.docs.map((d) => d.data() as UserProfile));
+      }
+    } catch {
+      // ignore
+    }
+
+    try {
       const rSnap = await getDocs(
         query(collection(db, 'replays'), where('game', '!=', ''), limit(30))
       );
@@ -493,13 +533,19 @@ function ELiveTvApp() {
 
           {/* Desktop Quick Nav */}
           <nav className="hidden md:flex items-center gap-5 text-xs font-extrabold tracking-wide uppercase">
-            {([
-              ['home', 'Home'],
-              ['live', 'Live'],
-              ['matchday', 'Match Day'],
-              ['chat', 'Chat'],
-              ['profile', 'Profile'],
-            ] as const).map(([id, label]) => (
+            {(isCompactLiveMode
+              ? ([
+                  ['live', 'Live & Screen Share'],
+                  ['profile', 'Server & Timu'],
+                ] as const)
+              : ([
+                  ['home', 'Home'],
+                  ['live', 'Live'],
+                  ['matchday', 'Match Day'],
+                  ['chat', 'Chat'],
+                  ['profile', 'Profile'],
+                ] as const)
+            ).map(([id, label]) => (
               <button
                 key={id}
                 type="button"
@@ -628,6 +674,8 @@ function ELiveTvApp() {
           <LiveView
             streams={streams}
             replays={replays}
+            externalLives={externalLives}
+            joinedUsers={joinedUsers}
             currentUser={profile}
             isSignedIn={Boolean(fbUser)}
             isAdmin={isAdmin}
@@ -646,6 +694,16 @@ function ELiveTvApp() {
               setReplays((prev) =>
                 prev.map((x) => (x.id === id ? { ...x, viewsCount: x.viewsCount + 1 } : x))
               )
+            }
+            onExternalLiveAdded={(item) =>
+              setExternalLives((prev) =>
+                prev.some((x) => x.id === item.id)
+                  ? prev.map((x) => (x.id === item.id ? item : x))
+                  : [item, ...prev]
+              )
+            }
+            onExternalLiveDeleted={(id) =>
+              setExternalLives((prev) => prev.filter((x) => x.id !== id))
             }
             onRequestSignIn={handleSignIn}
           />
@@ -692,25 +750,45 @@ function ELiveTvApp() {
             onToggleDataSaver={setDataSaver}
             onSignIn={handleSignIn}
             onSignOut={handleSignOut}
-            onProfileUpdated={setProfile}
+            onProfileUpdated={(updated) => {
+              setProfile(updated);
+              setJoinedUsers((prev) =>
+                prev.some((u) => u.uid === updated.uid)
+                  ? prev.map((u) => (u.uid === updated.uid ? updated : u))
+                  : [updated, ...prev]
+              );
+            }}
+            isCompactLiveMode={isCompactLiveMode}
+            isLiveCompanionDefault={isLiveCompanionDefault}
+            onToggleFullApp={() => setShowFullApp((prev) => !prev)}
             onOpenAdmin={handleOpenAdmin}
           />
         ) : null}
       </main>
 
-      {/* Fixed Bottom Navigation: HOME, LIVE, MATCH DAY, CHAT, PROFILE */}
+      {/* Fixed Bottom Navigation: Streamlined 2-tab Live companion in APK, full 5 tabs on Web */}
       <nav
         aria-label="Bottom Navigation"
         className="fixed bottom-0 left-0 right-0 z-40 bg-[#030e2a]/95 backdrop-blur-md border-t-2 border-[#2582ff]/80 shadow-[0_-4px_20px_rgba(14,165,233,0.25)] pb-safe"
       >
-        <div className="max-w-5xl mx-auto grid grid-cols-5 h-16">
-          {([
-            { id: 'home' as const, label: config.navHome || 'HOME', icon: Home },
-            { id: 'live' as const, label: config.navLive || 'LIVE', icon: Tv },
-            { id: 'matchday' as const, label: config.navMatchDay || 'MATCH DAY', icon: Trophy },
-            { id: 'chat' as const, label: config.navChat || 'CHAT', icon: MessageSquare, badge: unreadChat },
-            { id: 'profile' as const, label: config.navProfile || 'PROFILE', icon: UserIcon },
-          ]).map(({ id, label, icon: Icon, badge }) => {
+        <div
+          className={`max-w-5xl mx-auto grid h-16 ${
+            isCompactLiveMode ? 'grid-cols-2' : 'grid-cols-5'
+          }`}
+        >
+          {(isCompactLiveMode
+            ? [
+                { id: 'live' as const, label: 'LIVE & SCREEN SHARE', icon: Tv, badge: 0 },
+                { id: 'profile' as const, label: 'SERVER & TIMU', icon: UserIcon, badge: 0 },
+              ]
+            : [
+                { id: 'home' as const, label: config.navHome || 'HOME', icon: Home, badge: 0 },
+                { id: 'live' as const, label: config.navLive || 'LIVE', icon: Tv, badge: 0 },
+                { id: 'matchday' as const, label: config.navMatchDay || 'MATCH DAY', icon: Trophy, badge: 0 },
+                { id: 'chat' as const, label: config.navChat || 'CHAT', icon: MessageSquare, badge: unreadChat },
+                { id: 'profile' as const, label: config.navProfile || 'PROFILE', icon: UserIcon, badge: 0 },
+              ]
+          ).map(({ id, label, icon: Icon, badge }) => {
             const active = activeTab === id;
             return (
               <button
@@ -909,7 +987,9 @@ function ELiveTvApp() {
         activeStreams={streams}
         chatThreads={threads}
         notifications={notifications}
+        joinedUsers={joinedUsers}
         onClose={() => setShowAdmin(false)}
+        onRefreshUsers={loadPublicData}
         onConfigSaved={setConfig}
         onMatchSaved={(m) =>
           setMatches((prev) =>

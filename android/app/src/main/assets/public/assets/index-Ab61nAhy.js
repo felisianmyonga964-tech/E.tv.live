@@ -16775,6 +16775,9 @@ async function sendOobCode(auth, request) {
 async function sendEmailVerification$1(auth, request) {
 	return sendOobCode(auth, request);
 }
+async function sendPasswordResetEmail$1(auth, request) {
+	return sendOobCode(auth, request);
+}
 /**
 * @license
 * Copyright 2020 Google LLC
@@ -18288,6 +18291,51 @@ function _setActionCodeSettingsOnRequest(auth, request, actionCodeSettings) {
 async function recachePasswordPolicy(auth) {
 	const authInternal = _castAuth(auth);
 	if (authInternal._getPasswordPolicyInternal()) await authInternal._updatePasswordPolicy();
+}
+/**
+* Sends a password reset email to the given email address. This method does not throw an error when
+* there's no user account with the given email address and
+* {@link https://cloud.google.com/identity-platform/docs/admin/email-enumeration-protection | Email Enumeration Protection}
+* is enabled.
+*
+* @remarks
+* To complete the password reset, call {@link confirmPasswordReset} with the code supplied in
+* the email sent to the user, along with the new password specified by the user.
+*
+* @example
+* ```javascript
+* const actionCodeSettings = {
+*   url: 'https://www.example.com/?email=user@example.com',
+*   iOS: {
+*      bundleId: 'com.example.ios'
+*   },
+*   android: {
+*     packageName: 'com.example.android',
+*     installApp: true,
+*     minimumVersion: '12'
+*   },
+*   handleCodeInApp: true
+* };
+* await sendPasswordResetEmail(auth, 'user@example.com', actionCodeSettings);
+* // Obtain code from user.
+* await confirmPasswordReset('user@example.com', code);
+* ```
+*
+* @param auth - The {@link Auth} instance.
+* @param email - The user's email address.
+* @param actionCodeSettings - The {@link ActionCodeSettings}.
+*
+* @public
+*/
+async function sendPasswordResetEmail(auth, email, actionCodeSettings) {
+	const authInternal = _castAuth(auth);
+	const request = {
+		requestType: "PASSWORD_RESET",
+		email,
+		clientType: "CLIENT_TYPE_WEB"
+	};
+	if (actionCodeSettings) _setActionCodeSettingsOnRequest(authInternal, request, actionCodeSettings);
+	await handleRecaptchaFlow(authInternal, request, "getOobCode", sendPasswordResetEmail$1, "EMAIL_PASSWORD_PROVIDER");
 }
 /**
 * Asynchronously signs in using an email and password.
@@ -50608,6 +50656,26 @@ var Download = createLucideIcon("download", [
 * This source code is licensed under the ISC license.
 * See the LICENSE file in the root directory of this source tree.
 */
+var ExternalLink = createLucideIcon("external-link", [
+	["path", {
+		d: "M15 3h6v6",
+		key: "1q9fwt"
+	}],
+	["path", {
+		d: "M10 14 21 3",
+		key: "gplh6r"
+	}],
+	["path", {
+		d: "M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6",
+		key: "a6xqqp"
+	}]
+]);
+/**
+* @license lucide-react v0.546.0 - ISC
+*
+* This source code is licensed under the ISC license.
+* See the LICENSE file in the root directory of this source tree.
+*/
 var Eye = createLucideIcon("eye", [["path", {
 	d: "M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0",
 	key: "1nclc0"
@@ -50799,6 +50867,29 @@ var Info = createLucideIcon("info", [
 * This source code is licensed under the ISC license.
 * See the LICENSE file in the root directory of this source tree.
 */
+var Link2 = createLucideIcon("link-2", [
+	["path", {
+		d: "M9 17H7A5 5 0 0 1 7 7h2",
+		key: "8i5ue5"
+	}],
+	["path", {
+		d: "M15 7h2a5 5 0 1 1 0 10h-2",
+		key: "1b9ql8"
+	}],
+	["line", {
+		x1: "8",
+		x2: "16",
+		y1: "12",
+		y2: "12",
+		key: "1jonct"
+	}]
+]);
+/**
+* @license lucide-react v0.546.0 - ISC
+*
+* This source code is licensed under the ISC license.
+* See the LICENSE file in the root directory of this source tree.
+*/
 var Lock = createLucideIcon("lock", [["rect", {
 	width: "18",
 	height: "11",
@@ -50917,6 +51008,19 @@ var MonitorUp = createLucideIcon("monitor-up", [
 		key: "1ev6f3"
 	}]
 ]);
+/**
+* @license lucide-react v0.546.0 - ISC
+*
+* This source code is licensed under the ISC license.
+* See the LICENSE file in the root directory of this source tree.
+*/
+var Pencil = createLucideIcon("pencil", [["path", {
+	d: "M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z",
+	key: "1a8usu"
+}], ["path", {
+	d: "m15 5 4 4",
+	key: "1mk7zo"
+}]]);
 /**
 * @license lucide-react v0.546.0 - ISC
 *
@@ -53728,6 +53832,7 @@ var firebase_applet_config_default = {
 // src/lib/apiBase.ts
 var STORAGE_KEY = "e_live_tv_api_base";
 var ENV_BASE = "".trim().replace(/\/+$/, "");
+var DEFAULT_NATIVE_API_BASE = "https://e-live-tv.ai.studio";
 function readStoredBase() {
 	try {
 		return (localStorage.getItem(STORAGE_KEY) || "").trim().replace(/\/+$/, "");
@@ -53736,7 +53841,7 @@ function readStoredBase() {
 	}
 }
 function getApiBaseUrl() {
-	return ENV_BASE || readStoredBase();
+	return ENV_BASE || readStoredBase() || (isCapacitorNative() ? DEFAULT_NATIVE_API_BASE : "");
 }
 function setApiBaseUrl(url) {
 	const cleaned = url.trim().replace(/\/+$/, "");
@@ -53861,6 +53966,9 @@ async function refreshCurrentUser() {
 	await auth.currentUser.reload();
 	await auth.currentUser.getIdToken(true);
 	return auth.currentUser;
+}
+async function sendPasswordReset(email) {
+	await sendPasswordResetEmail(auth, email.trim());
 }
 async function signOutUser() {
 	await signOut(auth);
@@ -54986,8 +55094,51 @@ var HomeView = ({ config, matches, standings, streams, showcaseStreamers, onNavi
 		]
 	});
 };
+// src/lib/liveLinks.ts
+function parseExternalLiveUrl(raw) {
+	const trimmed = raw.trim();
+	if (!trimmed) return null;
+	let normalized = trimmed;
+	if (!/^https?:\/\//i.test(normalized)) normalized = `https://${normalized}`;
+	let parsed;
+	try {
+		parsed = new URL(normalized);
+	} catch {
+		return null;
+	}
+	if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return null;
+	const host = parsed.hostname.toLowerCase().replace(/^www\./, "").replace(/^m\./, "");
+	const safeHttpsUrl = `https://${parsed.hostname}${parsed.pathname}${parsed.search}`.slice(0, 500);
+	if (host === "youtube.com" || host === "youtu.be") {
+		let videoId = "";
+		if (host === "youtu.be") videoId = parsed.pathname.split("/").filter(Boolean)[0] || "";
+		else if (parsed.pathname.startsWith("/watch")) videoId = parsed.searchParams.get("v") || "";
+		else if (parsed.pathname.startsWith("/live/")) videoId = parsed.pathname.split("/")[2] || "";
+		else if (parsed.pathname.startsWith("/shorts/")) videoId = parsed.pathname.split("/")[2] || "";
+		else if (parsed.pathname.startsWith("/embed/")) videoId = parsed.pathname.split("/")[2] || "";
+		const cleanId = /^[a-zA-Z0-9_-]{6,20}$/.test(videoId) ? videoId : "";
+		return {
+			platform: "youtube",
+			url: safeHttpsUrl,
+			...cleanId ? { embedId: cleanId } : {}
+		};
+	}
+	if (host === "tiktok.com" || host === "vm.tiktok.com" || host === "vt.tiktok.com") return {
+		platform: "tiktok",
+		url: safeHttpsUrl
+	};
+	return null;
+}
+function youtubeEmbedUrl(embedId) {
+	const safe = /^[a-zA-Z0-9_-]{6,20}$/.test(embedId) ? embedId : "";
+	return safe ? `https://www.youtube.com/embed/${safe}?autoplay=1&rel=0` : "";
+}
+function youtubeThumbnailUrl(embedId) {
+	if (!embedId || !/^[a-zA-Z0-9_-]{6,20}$/.test(embedId)) return "";
+	return `https://i.ytimg.com/vi/${embedId}/hqdefault.jpg`;
+}
 // src/components/LiveView.tsx
-var LiveView = ({ streams, replays, currentUser, isSignedIn, isAdmin, dataSaver, initialStreamToJoin, autoOpenStartModal, onClearInitial, onReplayAdded, onReplayDeleted, onReplayViewed, onRequestSignIn }) => {
+var LiveView = ({ streams, replays, externalLives, joinedUsers, currentUser, isSignedIn, isAdmin, dataSaver, initialStreamToJoin, autoOpenStartModal, onClearInitial, onReplayAdded, onReplayDeleted, onReplayViewed, onExternalLiveAdded, onExternalLiveDeleted, onRequestSignIn }) => {
 	const [selectedGame, setSelectedGame] = import_react.useState("All");
 	const [showStartModal, setShowStartModal] = import_react.useState(false);
 	const [streamTitle, setStreamTitle] = import_react.useState("");
@@ -54997,7 +55148,11 @@ var LiveView = ({ streams, replays, currentUser, isSignedIn, isAdmin, dataSaver,
 	const [savingReplay, setSavingReplay] = import_react.useState(false);
 	const [replayNotice, setReplayNotice] = import_react.useState("");
 	const [isHosting, setIsHosting] = import_react.useState(false);
+	const [isNativeHosting, setIsNativeHosting] = import_react.useState(false);
+	const [nativeStatusMsg, setNativeStatusMsg] = import_react.useState("");
 	const [hostedStreamId, setHostedStreamId] = import_react.useState(null);
+	const [relayFrame, setRelayFrame] = import_react.useState("");
+	const streamTokenRef = import_react.useRef("");
 	const localStreamRef = import_react.useRef(null);
 	const localVideoRef = import_react.useRef(null);
 	const hostPeersRef = import_react.useRef(/* @__PURE__ */ new Map());
@@ -55017,6 +55172,14 @@ var LiveView = ({ streams, replays, currentUser, isSignedIn, isAdmin, dataSaver,
 	const [uploadError, setUploadError] = import_react.useState("");
 	const [uploadingReplay, setUploadingReplay] = import_react.useState(false);
 	const highlightsRef = import_react.useRef(null);
+	const [showAddLinkModal, setShowAddLinkModal] = import_react.useState(false);
+	const [editingLinkId, setEditingLinkId] = import_react.useState(null);
+	const [linkUrl, setLinkUrl] = import_react.useState("");
+	const [linkTitle, setLinkTitle] = import_react.useState("");
+	const [linkGame, setLinkGame] = import_react.useState("eFootball");
+	const [linkError, setLinkError] = import_react.useState("");
+	const [savingLink, setSavingLink] = import_react.useState(false);
+	const [watchingExternal, setWatchingExternal] = import_react.useState(null);
 	const [watchingStream, setWatchingStream] = import_react.useState(null);
 	const [viewerCount, setViewerCount] = import_react.useState(0);
 	const [viewerStatus, setViewerStatus] = import_react.useState("idle");
@@ -55032,11 +55195,25 @@ var LiveView = ({ streams, replays, currentUser, isSignedIn, isAdmin, dataSaver,
 			if (cfg && Array.isArray(cfg.iceServers)) rtcConfigRef.current = { iceServers: cfg.iceServers };
 		}).catch(() => {});
 		window.__onMediaProjectionStatus = (status, message) => {
-			if (status === "error" || status === "denied") setCaptureError(message || "Screen capture permission denied on Android.");
-			else if (status === "started") setCaptureError("");
-			else if (status === "stopped") {
+			if (status === "error" || status === "denied") {
+				setCaptureError(message || "Screen capture permission denied on Android.");
+				setIsNativeHosting(false);
 				setIsHosting(false);
 				setHostedStreamId(null);
+				setNativeStatusMsg("");
+				setRelayFrame("");
+			} else if (status === "warning") setNativeStatusMsg(message || "");
+			else if (status === "started") {
+				setCaptureError("");
+				setIsNativeHosting(true);
+				setIsHosting(true);
+				setNativeStatusMsg(message || "Live inapeperusha screen yako!");
+			} else if (status === "stopped") {
+				setIsNativeHosting(false);
+				setIsHosting(false);
+				setHostedStreamId(null);
+				setNativeStatusMsg("");
+				setRelayFrame("");
 			}
 		};
 		return () => {
@@ -55074,12 +55251,18 @@ var LiveView = ({ streams, replays, currentUser, isSignedIn, isAdmin, dataSaver,
 					setIsHosting(true);
 					setViewerCount(0);
 					setChatMessages([]);
-					window.AndroidMediaProjection?.startCapture?.(msg.streamId);
 					break;
 				case "stream:joined":
 					if (msg.streamId === watchingStream?.id) {
 						setViewerCount(Number(msg.viewerCount || 0));
 						setChatMessages(Array.isArray(msg.recentChat) ? msg.recentChat : []);
+						if (msg.mode === "relay") setViewerStatus("connecting");
+					}
+					break;
+				case "stream:frame":
+					if (msg.streamId === activeStreamId && typeof msg.frame === "string" && msg.frame.startsWith("data:image/jpeg;base64,")) {
+						setRelayFrame(msg.frame);
+						if (watchingStream && msg.streamId === watchingStream.id) setViewerStatus("connected");
 					}
 					break;
 				case "stream:viewers":
@@ -55091,6 +55274,7 @@ var LiveView = ({ streams, replays, currentUser, isSignedIn, isAdmin, dataSaver,
 				case "stream:ended":
 					if (msg.streamId === watchingStream?.id) {
 						setViewerStatus("ended");
+						setRelayFrame("");
 						closeViewerConnection();
 					}
 					break;
@@ -55323,10 +55507,20 @@ var LiveView = ({ streams, replays, currentUser, isSignedIn, isAdmin, dataSaver,
 		const thumb = captureThumbnail(localVideoRef.current);
 		const elapsedSec = recordStartedAtRef.current ? (Date.now() - recordStartedAtRef.current) / 1e3 : 0;
 		const hadRecorder = Boolean(recorderRef.current);
-		if (hostedStreamId) signaling.send({
-			type: "stream:stop",
-			streamId: hostedStreamId
-		});
+		if (hostedStreamId) {
+			signaling.send({
+				type: "stream:stop",
+				streamId: hostedStreamId
+			});
+			if (isNativeHosting && hasConfiguredBackend()) fetch(apiUrl("/api/stream-frame/stop"), {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({
+					streamId: hostedStreamId,
+					streamToken: streamTokenRef.current
+				})
+			}).catch(() => {});
+		}
 		window.AndroidMediaProjection?.stopCapture?.();
 		for (const pc of hostPeersRef.current.values()) pc.close();
 		hostPeersRef.current.clear();
@@ -55337,6 +55531,10 @@ var LiveView = ({ streams, replays, currentUser, isSignedIn, isAdmin, dataSaver,
 			}
 			if (localVideoRef.current) localVideoRef.current.srcObject = null;
 			setIsHosting(false);
+			setIsNativeHosting(false);
+			setNativeStatusMsg("");
+			setRelayFrame("");
+			streamTokenRef.current = "";
 			setHostedStreamId(null);
 			setViewerCount(0);
 			setChatMessages([]);
@@ -55350,8 +55548,13 @@ var LiveView = ({ streams, replays, currentUser, isSignedIn, isAdmin, dataSaver,
 			let mediaStream;
 			if (mode === "screen") {
 				if (window.AndroidMediaProjection?.isAvailable?.() && window.AndroidMediaProjection.startCapture) {
+					if (!hasConfiguredBackend()) throw new Error("Weka Server URL (https://...) kwenye Server & Timu kwanza ili kushare screen live.");
 					const finalTitle = streamTitle.trim() || `${streamGame} Live Gameplay`;
 					const nativeStreamId = `live_${Date.now()}`;
+					const token = `tok_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+					const hostUid = currentUser?.uid || `android_${Date.now()}`;
+					const hostName = currentUser?.displayName || "Android Streamer";
+					streamTokenRef.current = token;
 					streamMetaRef.current = {
 						title: finalTitle,
 						game: streamGame
@@ -55359,17 +55562,24 @@ var LiveView = ({ streams, replays, currentUser, isSignedIn, isAdmin, dataSaver,
 					setShowStartModal(false);
 					setWatchingStream(null);
 					closeViewerConnection();
+					setRelayFrame("");
+					setHostedStreamId(nativeStreamId);
+					setIsNativeHosting(true);
+					setIsHosting(true);
+					setNativeStatusMsg("Inaomba ruhusa ya Android Screen Share…");
 					signaling.send({
 						type: "stream:start",
 						streamId: nativeStreamId,
-						hostUid: currentUser?.uid || `guest_${Date.now()}`,
-						hostName: currentUser?.displayName || "Android Streamer",
+						mode: "relay",
+						streamToken: token,
+						hostUid,
+						hostName,
 						hostAvatar: currentUser?.photoUrl || "",
 						title: finalTitle,
 						game: streamGame,
 						lowBandwidth
 					});
-					window.AndroidMediaProjection.startCapture(nativeStreamId, wsUrl(), currentUser?.displayName || "Android Streamer", streamGame);
+					window.AndroidMediaProjection.startCapture(nativeStreamId, getApiBaseUrl(), hostName, streamGame, token, hostUid, finalTitle, lowBandwidth);
 					return;
 				}
 				if (!navigator.mediaDevices?.getDisplayMedia) throw new Error("Screen capture requires Android Chrome / desktop browser or the native E_ LIVE TV Android MediaProjection app. You can also stream with Camera below.");
@@ -55418,6 +55628,7 @@ var LiveView = ({ streams, replays, currentUser, isSignedIn, isAdmin, dataSaver,
 	const joinStream = (stream) => {
 		if (isHosting) stopHosting();
 		closeViewerConnection();
+		setRelayFrame("");
 		setWatchingStream(stream);
 		setViewerStatus("connecting");
 		setViewerCount(stream.viewerCount);
@@ -55433,6 +55644,7 @@ var LiveView = ({ streams, replays, currentUser, isSignedIn, isAdmin, dataSaver,
 			streamId: watchingStream.id
 		});
 		closeViewerConnection();
+		setRelayFrame("");
 		setWatchingStream(null);
 		setViewerStatus("idle");
 		setChatMessages([]);
@@ -55459,7 +55671,24 @@ var LiveView = ({ streams, replays, currentUser, isSignedIn, isAdmin, dataSaver,
 				children: [/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
 					className: "relative bg-black aspect-video w-full flex items-center justify-center",
 					children: [
-						isHosting ? /* @__PURE__ */ import_jsx_runtime.jsx("video", {
+						relayFrame ? /* @__PURE__ */ import_jsx_runtime.jsx("img", {
+							src: relayFrame,
+							alt: "Live gameplay screen",
+							className: "w-full h-full object-contain bg-black"
+						}) : isHosting && isNativeHosting ? /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+							className: "w-full h-full flex flex-col items-center justify-center bg-gradient-to-br from-[#061844] to-[#020817] text-center p-5 gap-2",
+							children: [
+								/* @__PURE__ */ import_jsx_runtime.jsx(MonitorUp, { className: "w-10 h-10 text-[#ffd600]" }),
+								/* @__PURE__ */ import_jsx_runtime.jsx("p", {
+									className: "text-sm font-extrabold text-white",
+									children: nativeStatusMsg || "Android Screen Share Iko Live"
+								}),
+								/* @__PURE__ */ import_jsx_runtime.jsx("p", {
+									className: "text-xs text-sky-200 max-w-sm",
+									children: "Unaweza kufungua eFootball, FC 27 au mchezo wowote sasa — live itaendelea kwenye background na kuonekana kwa watazamaji wote."
+								})
+							]
+						}) : isHosting ? /* @__PURE__ */ import_jsx_runtime.jsx("video", {
 							ref: localVideoRef,
 							autoPlay: true,
 							muted: true,
@@ -55482,17 +55711,17 @@ var LiveView = ({ streams, replays, currentUser, isSignedIn, isAdmin, dataSaver,
 								children: [/* @__PURE__ */ import_jsx_runtime.jsx(Eye, { className: "w-3.5 h-3.5" }), formatViewerCount(viewerCount)]
 							})]
 						}),
-						!isHosting && viewerStatus === "connecting" ? /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+						!isHosting && viewerStatus === "connecting" && !relayFrame ? /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
 							className: "absolute inset-0 flex flex-col items-center justify-center bg-slate-950/75 text-center p-4",
 							children: [
 								/* @__PURE__ */ import_jsx_runtime.jsx(Radio, { className: "w-8 h-8 text-yellow-400 mb-2" }),
 								/* @__PURE__ */ import_jsx_runtime.jsx("p", {
 									className: "text-sm font-bold text-white",
-									children: "Connecting WebRTC stream…"
+									children: watchingStream?.mode === "relay" ? "Inapakia screen live ya Android…" : "Connecting WebRTC stream…"
 								}),
 								/* @__PURE__ */ import_jsx_runtime.jsx("p", {
 									className: "text-xs text-sky-200 mt-1",
-									children: "Direct peer connection — no invite code required"
+									children: watchingStream?.mode === "relay" ? "Live Relay — inafanya kazi kwenye 4G/5G na Wi-Fi" : "Direct peer connection — no invite code required"
 								})
 							]
 						}) : null,
@@ -55722,6 +55951,200 @@ var LiveView = ({ streams, replays, currentUser, isSignedIn, isAdmin, dataSaver,
 				className: "rounded-xl border border-emerald-500/50 bg-emerald-950/70 px-4 py-2.5 text-xs font-bold text-emerald-200",
 				children: replayNotice
 			}) : null,
+			/* @__PURE__ */ import_jsx_runtime.jsxs("section", {
+				className: "navy-panel rounded-2xl p-4 sm:p-5 space-y-4",
+				children: [/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+					className: "flex flex-wrap items-center justify-between gap-3",
+					children: [/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+						className: "flex items-center gap-2 min-w-0",
+						children: [/* @__PURE__ */ import_jsx_runtime.jsx(Link2, { className: "w-5 h-5 text-[#ffd600] shrink-0" }), /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+							className: "min-w-0",
+							children: [/* @__PURE__ */ import_jsx_runtime.jsx("h2", {
+								className: "text-xl sm:text-2xl font-extrabold italic text-[#ffd600] leading-none",
+								style: { fontFamily: "var(--font-display)" },
+								children: "TIKTOK & YOUTUBE LIVE"
+							}), /* @__PURE__ */ import_jsx_runtime.jsx("p", {
+								className: "text-[11px] text-sky-200 mt-0.5",
+								children: "Bandika link ya live kutoka TikTok au YouTube watu wote watazame hapa."
+							})]
+						})]
+					}), /* @__PURE__ */ import_jsx_runtime.jsxs("button", {
+						type: "button",
+						onClick: () => {
+							setEditingLinkId(null);
+							setLinkUrl("");
+							setLinkTitle("");
+							setLinkError("");
+							setLinkGame(selectedGame === "All" ? "eFootball" : selectedGame);
+							setShowAddLinkModal(true);
+						},
+						className: "gold-action rounded-xl px-3.5 py-2 text-xs font-extrabold inline-flex items-center gap-1.5 shrink-0",
+						children: [/* @__PURE__ */ import_jsx_runtime.jsx(Link2, { className: "w-3.5 h-3.5" }), "+ Weka Live Link"]
+					})]
+				}), (() => {
+					const filteredLinks = selectedGame === "All" ? externalLives : externalLives.filter((item) => item.game === selectedGame);
+					if (filteredLinks.length === 0) return /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+						className: "rounded-xl bg-slate-950/60 border border-sky-500/25 p-5 text-center text-xs text-slate-300",
+						children: [
+							"Hakuna link ya TikTok au YouTube Live bado. Bonyeza ",
+							/* @__PURE__ */ import_jsx_runtime.jsx("strong", {
+								className: "text-[#ffd600]",
+								children: "+ Weka Live Link"
+							}),
+							" kuweka ya kwanza."
+						]
+					});
+					return /* @__PURE__ */ import_jsx_runtime.jsx("div", {
+						className: "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5",
+						children: filteredLinks.map((item) => {
+							const isYT = item.platform === "youtube";
+							const thumb = isYT ? youtubeThumbnailUrl(item.embedId) : "";
+							return /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+								className: "rounded-2xl overflow-hidden bg-slate-950/80 border border-sky-500/35 hover:border-[#ffd600] transition-colors flex flex-col",
+								children: [/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+									className: "relative aspect-video bg-gradient-to-br from-[#0c2b6b] via-[#071636] to-[#020817] flex items-center justify-center overflow-hidden",
+									children: [
+										thumb ? /* @__PURE__ */ import_jsx_runtime.jsx("img", {
+											src: thumb,
+											alt: item.title,
+											className: "w-full h-full object-cover",
+											loading: "lazy"
+										}) : /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+											className: "flex flex-col items-center gap-1.5 text-center px-4",
+											children: [/* @__PURE__ */ import_jsx_runtime.jsx(Radio, { className: `w-10 h-10 ${isYT ? "text-red-500" : "text-cyan-300"}` }), /* @__PURE__ */ import_jsx_runtime.jsx("span", {
+												className: "text-xs font-extrabold tracking-wide text-white uppercase",
+												children: isYT ? "YouTube Live" : "TikTok Live"
+											})]
+										}),
+										/* @__PURE__ */ import_jsx_runtime.jsx("span", {
+											className: `absolute top-2 left-2 rounded-md px-2 py-0.5 text-[10px] font-extrabold text-white uppercase ${isYT ? "bg-red-600" : "bg-black border border-cyan-400/70 text-cyan-200"}`,
+											children: isYT ? "YouTube LIVE" : "TikTok LIVE"
+										}),
+										(() => {
+											const myUid = currentUser?.uid || auth.currentUser?.uid || "";
+											if (!(isAdmin || Boolean(myUid && myUid === item.hostUid))) return null;
+											return /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+												className: "absolute top-2 right-2 flex items-center gap-1.5",
+												children: [/* @__PURE__ */ import_jsx_runtime.jsx("button", {
+													type: "button",
+													onClick: () => {
+														setEditingLinkId(item.id);
+														setLinkUrl(item.url);
+														setLinkTitle(item.title);
+														setLinkGame(item.game);
+														setLinkError("");
+														setShowAddLinkModal(true);
+													},
+													className: "w-7 h-7 rounded-lg bg-sky-950/90 border border-sky-400/50 text-sky-100 flex items-center justify-center",
+													"aria-label": "Hariri live link",
+													children: /* @__PURE__ */ import_jsx_runtime.jsx(Pencil, { className: "w-3.5 h-3.5" })
+												}), /* @__PURE__ */ import_jsx_runtime.jsx("button", {
+													type: "button",
+													onClick: async () => {
+														try {
+															await deleteDoc(Ye(db, "externalLives", item.id));
+															onExternalLiveDeleted(item.id);
+															signaling.send({ type: "match:broadcast" });
+														} catch {}
+													},
+													className: "w-7 h-7 rounded-lg bg-red-950/90 border border-red-400/50 text-red-200 flex items-center justify-center",
+													"aria-label": "Futa live link",
+													children: /* @__PURE__ */ import_jsx_runtime.jsx(Trash2, { className: "w-3.5 h-3.5" })
+												})]
+											});
+										})()
+									]
+								}), /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+									className: "p-3 space-y-2.5 flex-1 flex flex-col justify-between",
+									children: [/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+										className: "flex items-center gap-2.5 min-w-0",
+										children: [/* @__PURE__ */ import_jsx_runtime.jsx(AvatarImage, {
+											src: item.hostAvatar,
+											name: item.hostName,
+											size: 34
+										}), /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+											className: "min-w-0 flex-1",
+											children: [/* @__PURE__ */ import_jsx_runtime.jsx("h3", {
+												className: "text-xs font-extrabold text-white truncate",
+												children: item.title
+											}), /* @__PURE__ */ import_jsx_runtime.jsxs("p", {
+												className: "text-[11px] text-sky-300 truncate",
+												children: [
+													item.hostName,
+													" · ",
+													item.game
+												]
+											})]
+										})]
+									}), isYT && item.embedId ? /* @__PURE__ */ import_jsx_runtime.jsxs("button", {
+										type: "button",
+										onClick: () => setWatchingExternal(item),
+										className: "w-full gold-action rounded-xl py-2 text-xs font-extrabold inline-flex items-center justify-center gap-1.5",
+										children: [/* @__PURE__ */ import_jsx_runtime.jsx(Play, { className: "w-3.5 h-3.5" }), "Tazama Hapa"]
+									}) : /* @__PURE__ */ import_jsx_runtime.jsxs("a", {
+										href: item.url,
+										target: "_blank",
+										rel: "noopener noreferrer",
+										className: "w-full blue-action rounded-xl py-2 text-xs font-extrabold inline-flex items-center justify-center gap-1.5",
+										children: [/* @__PURE__ */ import_jsx_runtime.jsx(ExternalLink, { className: "w-3.5 h-3.5" }), isYT ? "Fungua YouTube Live" : "Fungua TikTok Live"]
+									})]
+								})]
+							}, item.id);
+						})
+					});
+				})()]
+			}),
+			/* @__PURE__ */ import_jsx_runtime.jsxs("section", {
+				className: "navy-panel rounded-2xl p-4 sm:p-5 space-y-3",
+				children: [/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+					className: "flex items-center justify-between gap-2",
+					children: [/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+						className: "flex items-center gap-2 min-w-0",
+						children: [/* @__PURE__ */ import_jsx_runtime.jsx(Users, { className: "w-5 h-5 text-[#ffd600] shrink-0" }), /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+							className: "min-w-0",
+							children: [/* @__PURE__ */ import_jsx_runtime.jsx("h2", {
+								className: "text-xl sm:text-2xl font-extrabold italic text-[#ffd600] leading-none",
+								style: { fontFamily: "var(--font-display)" },
+								children: "WATU WALIOINGIA"
+							}), /* @__PURE__ */ import_jsx_runtime.jsxs("p", {
+								className: "text-[11px] text-sky-200 mt-0.5",
+								children: [
+									"Wachezaji ",
+									joinedUsers.length,
+									" wapo kwenye E_ LIVE TV"
+								]
+							})]
+						})]
+					}), /* @__PURE__ */ import_jsx_runtime.jsx("span", {
+						className: "rounded-lg bg-[#061844] border border-yellow-400/50 px-2.5 py-1 text-xs font-extrabold text-[#ffd600] tabular-nums shrink-0",
+						children: joinedUsers.length
+					})]
+				}), joinedUsers.length === 0 ? /* @__PURE__ */ import_jsx_runtime.jsx("div", {
+					className: "rounded-xl bg-slate-950/60 border border-sky-500/25 p-4 text-center text-xs text-slate-300",
+					children: "Bado hakuna wachezaji walioonekana hapa."
+				}) : /* @__PURE__ */ import_jsx_runtime.jsx("div", {
+					className: "flex items-stretch gap-2.5 overflow-x-auto no-scrollbar pb-1",
+					children: joinedUsers.slice(0, 20).map((u) => /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+						className: "w-[116px] shrink-0 rounded-xl bg-slate-950/75 border border-sky-500/30 p-2.5 flex flex-col items-center text-center gap-1.5",
+						children: [
+							/* @__PURE__ */ import_jsx_runtime.jsx(AvatarImage, {
+								src: u.photoUrl,
+								name: u.displayName,
+								size: 44,
+								className: "ring-2 ring-sky-400/60"
+							}),
+							/* @__PURE__ */ import_jsx_runtime.jsx("div", {
+								className: "text-[11px] font-extrabold text-white truncate w-full",
+								children: u.displayName
+							}),
+							/* @__PURE__ */ import_jsx_runtime.jsx("div", {
+								className: "text-[10px] text-sky-300 truncate w-full",
+								children: u.teamName || u.favoriteGame || "Gamer"
+							})
+						]
+					}, u.uid))
+				})]
+			}),
 			/* @__PURE__ */ import_jsx_runtime.jsxs("section", {
 				ref: highlightsRef,
 				className: "navy-panel rounded-2xl p-4 sm:p-5 space-y-4",
@@ -56113,6 +56536,172 @@ var LiveView = ({ streams, replays, currentUser, isSignedIn, isAdmin, dataSaver,
 						})
 					]
 				})
+			}) : null,
+			showAddLinkModal ? /* @__PURE__ */ import_jsx_runtime.jsx("div", {
+				className: "fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-3",
+				children: /* @__PURE__ */ import_jsx_runtime.jsxs("form", {
+					onSubmit: async (e) => {
+						e.preventDefault();
+						setLinkError("");
+						const parsed = parseExternalLiveUrl(linkUrl);
+						if (!parsed) {
+							setLinkError("Weka link sahihi ya YouTube au TikTok Live (mf. https://youtube.com/live/... au https://tiktok.com/@jina/live).");
+							return;
+						}
+						setSavingLink(true);
+						try {
+							let activeUser = auth.currentUser;
+							if (!activeUser) activeUser = (await signInAnonymously(auth)).user;
+							const existingItem = editingLinkId ? externalLives.find((x) => x.id === editingLinkId) : void 0;
+							const id = existingItem ? existingItem.id : `ext_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+							const cleanTitle = linkTitle.trim().slice(0, 100) || (parsed.platform === "youtube" ? "YouTube Live Stream" : "TikTok Live Stream");
+							const hostUid = existingItem?.hostUid || activeUser.uid;
+							const hostName = existingItem?.hostName || currentUser?.displayName || activeUser.displayName || `Player ${activeUser.uid.slice(0, 4).toUpperCase()}`;
+							const hostAvatar = existingItem?.hostAvatar ?? (currentUser?.photoUrl || activeUser.photoURL || "");
+							const item = {
+								id,
+								platform: parsed.platform,
+								title: cleanTitle,
+								hostUid,
+								hostName,
+								hostAvatar,
+								url: parsed.url,
+								...parsed.embedId ? { embedId: parsed.embedId } : {},
+								game: linkGame,
+								createdAt: existingItem?.createdAt || (/* @__PURE__ */ new Date()).toISOString()
+							};
+							await setDoc(Ye(db, "externalLives", id), {
+								platform: item.platform,
+								title: item.title,
+								hostUid: item.hostUid,
+								hostName: item.hostName,
+								hostAvatar: item.hostAvatar || "",
+								url: item.url,
+								...item.embedId ? { embedId: item.embedId } : {},
+								game: item.game,
+								createdAt: serverTimestamp()
+							});
+							onExternalLiveAdded(item);
+							signaling.send({ type: "match:broadcast" });
+							setLinkUrl("");
+							setLinkTitle("");
+							setEditingLinkId(null);
+							setShowAddLinkModal(false);
+						} catch {
+							setLinkError("Imeshindwa kuhifadhi link. Angalia mtandao kisha ujaribu tena.");
+						} finally {
+							setSavingLink(false);
+						}
+					},
+					className: "navy-panel w-full max-w-md rounded-2xl p-5 space-y-3.5",
+					children: [
+						/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+							className: "flex items-center justify-between",
+							children: [/* @__PURE__ */ import_jsx_runtime.jsx("h3", {
+								className: "text-xl font-extrabold italic text-[#ffd600]",
+								style: { fontFamily: "var(--font-display)" },
+								children: editingLinkId ? "HARIRI LIVE LINK" : "WEKA TIKTOK / YOUTUBE LIVE"
+							}), /* @__PURE__ */ import_jsx_runtime.jsx("button", {
+								type: "button",
+								onClick: () => {
+									setEditingLinkId(null);
+									setShowAddLinkModal(false);
+								},
+								className: "w-8 h-8 rounded-full bg-slate-800 text-white flex items-center justify-center",
+								"aria-label": "Funga",
+								children: /* @__PURE__ */ import_jsx_runtime.jsx(X, { className: "w-4 h-4" })
+							})]
+						}),
+						/* @__PURE__ */ import_jsx_runtime.jsxs("div", { children: [/* @__PURE__ */ import_jsx_runtime.jsx("label", {
+							className: "block text-xs font-bold text-sky-200 mb-1",
+							children: "Link ya Live (YouTube au TikTok)"
+						}), /* @__PURE__ */ import_jsx_runtime.jsx("input", {
+							type: "text",
+							inputMode: "url",
+							required: true,
+							value: linkUrl,
+							onChange: (e) => setLinkUrl(e.target.value),
+							placeholder: "https://www.youtube.com/live/... au https://www.tiktok.com/@.../live",
+							className: "w-full rounded-xl bg-slate-950 border border-sky-500/40 px-3 py-2.5 text-sm text-white focus:outline-none focus:ring-2 focus:ring-[#ffd600]"
+						})] }),
+						/* @__PURE__ */ import_jsx_runtime.jsxs("div", { children: [/* @__PURE__ */ import_jsx_runtime.jsx("label", {
+							className: "block text-xs font-bold text-sky-200 mb-1",
+							children: "Kichwa cha Live"
+						}), /* @__PURE__ */ import_jsx_runtime.jsx("input", {
+							type: "text",
+							maxLength: 100,
+							value: linkTitle,
+							onChange: (e) => setLinkTitle(e.target.value),
+							placeholder: "Mf. Mashindano ya eFootball Live",
+							className: "w-full rounded-xl bg-slate-950 border border-sky-500/40 px-3 py-2.5 text-sm text-white focus:outline-none focus:ring-2 focus:ring-[#ffd600]"
+						})] }),
+						/* @__PURE__ */ import_jsx_runtime.jsxs("div", { children: [/* @__PURE__ */ import_jsx_runtime.jsx("label", {
+							className: "block text-xs font-bold text-sky-200 mb-1",
+							children: "Mchezo"
+						}), /* @__PURE__ */ import_jsx_runtime.jsx("select", {
+							value: linkGame,
+							onChange: (e) => setLinkGame(e.target.value),
+							className: "w-full rounded-xl bg-slate-950 border border-sky-500/40 px-3 py-2.5 text-sm text-white focus:outline-none focus:ring-2 focus:ring-[#ffd600]",
+							children: SUPPORTED_GAMES.map((g) => /* @__PURE__ */ import_jsx_runtime.jsx("option", {
+								value: g,
+								children: g
+							}, g))
+						})] }),
+						linkError ? /* @__PURE__ */ import_jsx_runtime.jsx("p", {
+							className: "text-xs text-red-300 font-semibold",
+							children: linkError
+						}) : null,
+						/* @__PURE__ */ import_jsx_runtime.jsx("button", {
+							type: "submit",
+							disabled: savingLink,
+							className: "w-full gold-action rounded-xl py-3 text-sm font-extrabold disabled:opacity-60",
+							children: savingLink ? "Inahifadhi…" : editingLinkId ? "Hifadhi Mabadiliko" : "Weka Live Link Sasa"
+						})
+					]
+				})
+			}) : null,
+			watchingExternal && watchingExternal.platform === "youtube" && watchingExternal.embedId ? /* @__PURE__ */ import_jsx_runtime.jsx("div", {
+				className: "fixed inset-0 z-50 flex items-center justify-center bg-black/90 p-3",
+				children: /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+					className: "navy-panel w-full max-w-2xl rounded-2xl overflow-hidden",
+					children: [/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+						className: "px-4 py-3 border-b border-sky-500/30 bg-[#05163d] flex items-center justify-between gap-2",
+						children: [/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+							className: "min-w-0",
+							children: [/* @__PURE__ */ import_jsx_runtime.jsx("h3", {
+								className: "text-sm font-extrabold text-white truncate",
+								children: watchingExternal.title
+							}), /* @__PURE__ */ import_jsx_runtime.jsxs("p", {
+								className: "text-[11px] text-sky-300 truncate",
+								children: [watchingExternal.hostName, " · YouTube Live"]
+							})]
+						}), /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+							className: "flex items-center gap-2 shrink-0",
+							children: [/* @__PURE__ */ import_jsx_runtime.jsxs("a", {
+								href: watchingExternal.url,
+								target: "_blank",
+								rel: "noopener noreferrer",
+								className: "blue-action rounded-lg px-2.5 py-1.5 text-[11px] font-bold inline-flex items-center gap-1",
+								children: [/* @__PURE__ */ import_jsx_runtime.jsx(ExternalLink, { className: "w-3.5 h-3.5" }), "YouTube"]
+							}), /* @__PURE__ */ import_jsx_runtime.jsx("button", {
+								type: "button",
+								onClick: () => setWatchingExternal(null),
+								className: "w-8 h-8 rounded-full bg-slate-800 text-white flex items-center justify-center",
+								"aria-label": "Funga video",
+								children: /* @__PURE__ */ import_jsx_runtime.jsx(X, { className: "w-4 h-4" })
+							})]
+						})]
+					}), /* @__PURE__ */ import_jsx_runtime.jsx("div", {
+						className: "aspect-video bg-black",
+						children: /* @__PURE__ */ import_jsx_runtime.jsx("iframe", {
+							src: youtubeEmbedUrl(watchingExternal.embedId),
+							title: watchingExternal.title,
+							className: "w-full h-full border-0",
+							allow: "autoplay; encrypted-media; picture-in-picture; fullscreen",
+							allowFullScreen: true
+						})
+					})]
+				})
 			}) : null
 		]
 	});
@@ -56128,6 +56717,7 @@ var MatchDayView = ({ matches, standings, currentUser, isSignedIn, isAdmin, init
 	const [showPostModal, setShowPostModal] = import_react.useState(false);
 	const [savingPost, setSavingPost] = import_react.useState(false);
 	const [postError, setPostError] = import_react.useState("");
+	const [actionError, setActionError] = import_react.useState("");
 	const [postDraft, setPostDraft] = import_react.useState({
 		id: `match_${Date.now()}`,
 		homeTeam: "",
@@ -56209,11 +56799,8 @@ var MatchDayView = ({ matches, standings, currentUser, isSignedIn, isAdmin, init
 					children: [/* @__PURE__ */ import_jsx_runtime.jsxs("button", {
 						type: "button",
 						onClick: () => {
-							if (!isSignedIn) {
-								onRequestSignIn();
-								return;
-							}
 							setPostError("");
+							setActionError("");
 							setPostDraft({
 								id: `match_${Date.now()}`,
 								homeTeam: currentUser?.teamName || "",
@@ -56534,74 +57121,97 @@ var MatchDayView = ({ matches, standings, currentUser, isSignedIn, isAdmin, init
 								})
 							]
 						}),
-						isAdmin || currentUser?.uid && selectedMatch.createdByUid === currentUser.uid ? /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
-							className: "flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-950/75 border border-yellow-400/30 p-2.5 text-xs",
+						isAdmin || Boolean((currentUser?.uid || auth.currentUser?.uid) && selectedMatch.createdByUid === (currentUser?.uid || auth.currentUser?.uid)) ? /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+							className: "space-y-2",
 							children: [/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
-								className: "flex items-center gap-1.5",
-								children: [/* @__PURE__ */ import_jsx_runtime.jsxs("button", {
-									type: "button",
-									onClick: async () => {
-										const updated = {
-											...selectedMatch,
-											homeScore: selectedMatch.homeScore + 1,
-											status: "live"
-										};
-										const { id, ...data } = updated;
-										await setDoc(Ye(db, "matches", id), {
-											...data,
-											updatedAt: serverTimestamp()
-										});
-										onMatchSaved(updated);
-										setSelectedMatch(updated);
-										signaling.send({ type: "match:broadcast" });
-									},
-									className: "rounded-lg bg-emerald-700 px-2.5 py-1.5 text-[11px] font-bold text-white",
-									children: ["+1 ", selectedMatch.homeShort]
-								}), /* @__PURE__ */ import_jsx_runtime.jsxs("button", {
-									type: "button",
-									onClick: async () => {
-										const updated = {
-											...selectedMatch,
-											awayScore: selectedMatch.awayScore + 1,
-											status: "live"
-										};
-										const { id, ...data } = updated;
-										await setDoc(Ye(db, "matches", id), {
-											...data,
-											updatedAt: serverTimestamp()
-										});
-										onMatchSaved(updated);
-										setSelectedMatch(updated);
-										signaling.send({ type: "match:broadcast" });
-									},
-									className: "rounded-lg bg-emerald-700 px-2.5 py-1.5 text-[11px] font-bold text-white",
-									children: ["+1 ", selectedMatch.awayShort]
+								className: "flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-950/75 border border-yellow-400/30 p-2.5 text-xs",
+								children: [/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+									className: "flex items-center gap-1.5",
+									children: [/* @__PURE__ */ import_jsx_runtime.jsxs("button", {
+										type: "button",
+										onClick: async () => {
+											setActionError("");
+											try {
+												const updated = {
+													...selectedMatch,
+													homeScore: Math.min(99, selectedMatch.homeScore + 1),
+													status: "live"
+												};
+												const { id, ...rawData } = updated;
+												const cleanData = Object.fromEntries(Object.entries(rawData).filter(([, v]) => v !== void 0));
+												await setDoc(Ye(db, "matches", id), {
+													...cleanData,
+													updatedAt: serverTimestamp()
+												});
+												onMatchSaved(updated);
+												setSelectedMatch(updated);
+												signaling.send({ type: "match:broadcast" });
+											} catch {
+												setActionError("Imeshindwa kusasisha matokeo. Jaribu tena.");
+											}
+										},
+										className: "rounded-lg bg-emerald-700 px-2.5 py-1.5 text-[11px] font-bold text-white",
+										children: ["+1 ", selectedMatch.homeShort]
+									}), /* @__PURE__ */ import_jsx_runtime.jsxs("button", {
+										type: "button",
+										onClick: async () => {
+											setActionError("");
+											try {
+												const updated = {
+													...selectedMatch,
+													awayScore: Math.min(99, selectedMatch.awayScore + 1),
+													status: "live"
+												};
+												const { id, ...rawData } = updated;
+												const cleanData = Object.fromEntries(Object.entries(rawData).filter(([, v]) => v !== void 0));
+												await setDoc(Ye(db, "matches", id), {
+													...cleanData,
+													updatedAt: serverTimestamp()
+												});
+												onMatchSaved(updated);
+												setSelectedMatch(updated);
+												signaling.send({ type: "match:broadcast" });
+											} catch {
+												setActionError("Imeshindwa kusasisha matokeo. Jaribu tena.");
+											}
+										},
+										className: "rounded-lg bg-emerald-700 px-2.5 py-1.5 text-[11px] font-bold text-white",
+										children: ["+1 ", selectedMatch.awayShort]
+									})]
+								}), /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+									className: "flex items-center gap-1.5",
+									children: [/* @__PURE__ */ import_jsx_runtime.jsx("button", {
+										type: "button",
+										onClick: () => {
+											setPostDraft(selectedMatch);
+											setPostError("");
+											setSelectedMatch(null);
+											setShowPostModal(true);
+										},
+										className: "rounded-lg bg-sky-600/40 border border-sky-400/40 px-3 py-1.5 text-[11px] font-bold text-white",
+										children: "Edit"
+									}), /* @__PURE__ */ import_jsx_runtime.jsx("button", {
+										type: "button",
+										onClick: async () => {
+											setActionError("");
+											try {
+												await deleteDoc(Ye(db, "matches", selectedMatch.id));
+												onMatchDeleted(selectedMatch.id);
+												signaling.send({ type: "match:broadcast" });
+												setSelectedMatch(null);
+											} catch {
+												setActionError("Imeshindwa kufuta mechi hii.");
+											}
+										},
+										className: "rounded-lg bg-red-950 border border-red-500/40 p-1.5 text-red-300",
+										"aria-label": "Delete match day",
+										children: /* @__PURE__ */ import_jsx_runtime.jsx(Trash2, { className: "w-4 h-4" })
+									})]
 								})]
-							}), /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
-								className: "flex items-center gap-1.5",
-								children: [/* @__PURE__ */ import_jsx_runtime.jsx("button", {
-									type: "button",
-									onClick: () => {
-										setPostDraft(selectedMatch);
-										setPostError("");
-										setSelectedMatch(null);
-										setShowPostModal(true);
-									},
-									className: "rounded-lg bg-sky-600/40 border border-sky-400/40 px-3 py-1.5 text-[11px] font-bold text-white",
-									children: "Edit"
-								}), /* @__PURE__ */ import_jsx_runtime.jsx("button", {
-									type: "button",
-									onClick: async () => {
-										await deleteDoc(Ye(db, "matches", selectedMatch.id)).catch(() => {});
-										onMatchDeleted(selectedMatch.id);
-										signaling.send({ type: "match:broadcast" });
-										setSelectedMatch(null);
-									},
-									className: "rounded-lg bg-red-950 border border-red-500/40 p-1.5 text-red-300",
-									"aria-label": "Delete match day",
-									children: /* @__PURE__ */ import_jsx_runtime.jsx(Trash2, { className: "w-4 h-4" })
-								})]
-							})]
+							}), actionError ? /* @__PURE__ */ import_jsx_runtime.jsx("p", {
+								className: "text-[11px] text-red-300 font-semibold",
+								children: actionError
+							}) : null]
 						}) : null,
 						/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
 							className: "space-y-3 text-xs",
@@ -56730,21 +57340,31 @@ var MatchDayView = ({ matches, standings, currentUser, isSignedIn, isAdmin, init
 						}
 						setSavingPost(true);
 						setPostError("");
-						const id = postDraft.id.replace(/[^a-zA-Z0-9_-]/g, "") || `match_${Date.now()}`;
-						const clean = {
-							...postDraft,
-							id,
-							homeTeam: postDraft.homeTeam.trim().slice(0, 60),
-							awayTeam: postDraft.awayTeam.trim().slice(0, 60),
-							homeShort: (postDraft.homeShort || postDraft.homeTeam.slice(0, 3)).toUpperCase().slice(0, 6),
-							awayShort: (postDraft.awayShort || postDraft.awayTeam.slice(0, 3)).toUpperCase().slice(0, 6),
-							createdByUid: postDraft.createdByUid || currentUser?.uid,
-							createdByName: postDraft.createdByName || currentUser?.displayName || "Player"
-						};
-						const { id: _ignore, ...data } = clean;
 						try {
+							let activeUser = auth.currentUser;
+							if (!activeUser) activeUser = (await signInAnonymously(auth)).user;
+							const id = postDraft.id.replace(/[^a-zA-Z0-9_-]/g, "") || `match_${Date.now()}`;
+							const homeScore = Math.max(0, Math.min(99, Math.floor(Number(postDraft.homeScore) || 0)));
+							const awayScore = Math.max(0, Math.min(99, Math.floor(Number(postDraft.awayScore) || 0)));
+							const clean = {
+								...postDraft,
+								id,
+								homeTeam: postDraft.homeTeam.trim().slice(0, 60),
+								awayTeam: postDraft.awayTeam.trim().slice(0, 60),
+								homeShort: (postDraft.homeShort || postDraft.homeTeam.slice(0, 3)).toUpperCase().slice(0, 6),
+								awayShort: (postDraft.awayShort || postDraft.awayTeam.slice(0, 3)).toUpperCase().slice(0, 6),
+								homeScore,
+								awayScore,
+								league: (postDraft.league || "eFootball League").trim().slice(0, 60),
+								kickoffLabel: (postDraft.kickoffLabel || "Today 20:00").trim().slice(0, 40),
+								venue: (postDraft.venue || "E_ LIVE TV Arena").trim().slice(0, 80),
+								createdByUid: postDraft.createdByUid || activeUser.uid,
+								createdByName: postDraft.createdByName || currentUser?.displayName || activeUser.displayName || `Player ${activeUser.uid.slice(0, 4).toUpperCase()}`
+							};
+							const { id: _ignore, ...rawData } = clean;
+							const cleanData = Object.fromEntries(Object.entries(rawData).filter(([, v]) => v !== void 0));
 							await setDoc(Ye(db, "matches", id), {
-								...data,
+								...cleanData,
 								updatedAt: serverTimestamp()
 							});
 							onMatchSaved(clean);
@@ -57488,7 +58108,7 @@ function useOnlineStatus() {
 	return isOnline;
 }
 // src/components/ProfileView.tsx
-var ProfileView = ({ userEmail, profile, isSignedIn, isAdmin, dataSaver, onToggleDataSaver, onSignIn, onSignOut, onProfileUpdated, onOpenAdmin }) => {
+var ProfileView = ({ userEmail, profile, isSignedIn, isAdmin, dataSaver, onToggleDataSaver, onSignIn, onSignOut, onProfileUpdated, onOpenAdmin, isCompactLiveMode = false, isLiveCompanionDefault = false, onToggleFullApp }) => {
 	const [displayName, setDisplayName] = import_react.useState(profile?.displayName || "");
 	const [username, setUsername] = import_react.useState(profile?.username || "");
 	const [bio, setBio] = import_react.useState(profile?.bio || "");
@@ -57527,7 +58147,7 @@ var ProfileView = ({ userEmail, profile, isSignedIn, isAdmin, dataSaver, onToggl
 	}, []);
 	import_react.useEffect(() => {
 		if (!isSignedIn || !profile?.uid) return;
-		getDocs(query(collection(db, "users"), limit(20))).then(async (snap) => {
+		getDocs(query(collection(db, "users"), where("uid", "!=", ""), limit(20))).then(async (snap) => {
 			const others = snap.docs.map((d) => d.data()).filter((u) => u.uid !== profile.uid);
 			setCommunity(others);
 			const followed = /* @__PURE__ */ new Set();
@@ -57567,23 +58187,28 @@ var ProfileView = ({ userEmail, profile, isSignedIn, isAdmin, dataSaver, onToggl
 	};
 	const handleSave = async (e) => {
 		e.preventDefault();
-		if (!profile) return;
 		setSaving(true);
 		setStatusMsg("");
 		setErrorMsg("");
-		const cleanUsername = username.replace(/[^a-zA-Z0-9_.-]/g, "").slice(0, 32) || `player_${profile.uid.slice(0, 6)}`;
-		const updated = {
-			...profile,
-			displayName: displayName.trim().slice(0, 60) || profile.displayName,
-			username: cleanUsername,
-			bio: bio.trim().slice(0, 240),
-			favoriteGame,
-			teamName: teamName.trim().slice(0, 40),
-			teamLogo,
-			photoUrl
-		};
 		try {
-			await setDoc(Ye(db, "users", profile.uid), {
+			let activeUser = auth.currentUser;
+			if (!activeUser) activeUser = (await signInAnonymously(auth)).user;
+			const uid = profile?.uid || activeUser.uid;
+			const defaultName = profile?.displayName || activeUser.displayName || `Player ${uid.slice(0, 4).toUpperCase()}`;
+			const cleanUsername = username.replace(/[^a-zA-Z0-9_.-]/g, "").slice(0, 32) || profile?.username || `player_${uid.slice(0, 6)}`;
+			const updated = {
+				uid,
+				displayName: displayName.trim().slice(0, 60) || defaultName,
+				username: cleanUsername.length >= 2 ? cleanUsername : `player_${uid.slice(0, 6)}`,
+				bio: bio.trim().slice(0, 240),
+				favoriteGame,
+				teamName: teamName.trim().slice(0, 40),
+				teamLogo,
+				photoUrl,
+				followersCount: profile?.followersCount ?? 0,
+				followingCount: profile?.followingCount ?? 0
+			};
+			await setDoc(Ye(db, "users", updated.uid), {
 				uid: updated.uid,
 				displayName: updated.displayName,
 				username: updated.username,
@@ -57797,10 +58422,7 @@ var ProfileView = ({ userEmail, profile, isSignedIn, isAdmin, dataSaver, onToggl
 						className: "text-xl font-extrabold italic text-yellow-400",
 						style: { fontFamily: "var(--font-display)" },
 						children: "PLAYER PROFILE"
-					}), !isSignedIn ? /* @__PURE__ */ import_jsx_runtime.jsx("div", {
-						className: "text-xs text-slate-300 py-4",
-						children: "Inaunganisha profile yako moja kwa moja… Unaweza kubadili jina, picha, na logo ya timu yako muda wowote."
-					}) : /* @__PURE__ */ import_jsx_runtime.jsxs("form", {
+					}), /* @__PURE__ */ import_jsx_runtime.jsxs("form", {
 						onSubmit: handleSave,
 						className: "space-y-3",
 						children: [
@@ -57922,6 +58544,22 @@ var ProfileView = ({ userEmail, profile, isSignedIn, isAdmin, dataSaver, onToggl
 							style: { fontFamily: "var(--font-display)" },
 							children: "ANDROID & APP SETTINGS"
 						}),
+						isLiveCompanionDefault && onToggleFullApp ? /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+							className: "rounded-xl bg-sky-950/70 border border-yellow-400/40 p-3 space-y-2 text-[11px] text-sky-100",
+							children: [/* @__PURE__ */ import_jsx_runtime.jsxs("p", { children: [
+								/* @__PURE__ */ import_jsx_runtime.jsx("strong", {
+									className: "text-[#ffd600]",
+									children: isCompactLiveMode ? "Live & Screen Share Mode:" : "App Kamili Mode:"
+								}),
+								" ",
+								isCompactLiveMode ? "App hii ya Android imefunguliwa kwa ajili ya kuona Live na kushare screen tu (kujiunga na usimamizi wote ni kwenye Web)." : "Unaona tab zote za Home, Live, Match Day, Chat na Profile ndani ya APK."
+							] }), /* @__PURE__ */ import_jsx_runtime.jsx("button", {
+								type: "button",
+								onClick: onToggleFullApp,
+								className: "blue-action rounded-lg px-3 py-1.5 text-[11px] font-bold",
+								children: isCompactLiveMode ? "Fungua App Kamili" : "Rudi Live Mode Pekee"
+							})]
+						}) : null,
 						/* @__PURE__ */ import_jsx_runtime.jsxs("label", {
 							className: "flex items-center justify-between gap-3 rounded-xl bg-slate-950/70 border border-sky-500/30 p-3 cursor-pointer",
 							children: [/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
@@ -58281,8 +58919,9 @@ var AIAssistantModal = ({ open, matches, standings, onClose, onOpenSettings }) =
 	});
 };
 // src/components/AdminDashboard.tsx
-var AdminDashboard = ({ open, currentUserUid, config, matches, standings, showcaseStreamers, activeStreams, chatThreads, notifications, onClose, onConfigSaved, onMatchSaved, onMatchDeleted, onStandingSaved, onStandingDeleted, onStreamerSaved, onStreamerDeleted, onThreadSaved, onThreadDeleted, onNotificationDeleted }) => {
+var AdminDashboard = ({ open, currentUserUid, config, matches, standings, showcaseStreamers, activeStreams, chatThreads, notifications, joinedUsers, onClose, onRefreshUsers, onConfigSaved, onMatchSaved, onMatchDeleted, onStandingSaved, onStandingDeleted, onStreamerSaved, onStreamerDeleted, onThreadSaved, onThreadDeleted, onNotificationDeleted }) => {
 	const [tab, setTab] = import_react.useState("text");
+	const [userSearch, setUserSearch] = import_react.useState("");
 	const [cfgForm, setCfgForm] = import_react.useState(config);
 	const [status, setStatus] = import_react.useState("");
 	const [error, setError] = import_react.useState("");
@@ -58769,6 +59408,7 @@ var AdminDashboard = ({ open, currentUserUid, config, matches, standings, showca
 						["live", "Live Cards"],
 						["standings", "Tournament Table"],
 						["chats", "Chat Rooms"],
+						["users", `Watu (${joinedUsers.length})`],
 						["notify", "Push Alerts"]
 					].map(([key, label]) => /* @__PURE__ */ import_jsx_runtime.jsx("button", {
 						type: "button",
@@ -59753,6 +60393,81 @@ var AdminDashboard = ({ open, currentUserUid, config, matches, standings, showca
 									})]
 								}, n.id))]
 							})]
+						}) : null,
+						tab === "users" ? /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+							className: "space-y-3 text-xs",
+							children: [
+								/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+									className: "flex flex-wrap items-center justify-between gap-2",
+									children: [/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+										className: "flex items-center gap-2 font-extrabold text-[#ffd600]",
+										children: [
+											/* @__PURE__ */ import_jsx_runtime.jsx(Users, { className: "w-4 h-4" }),
+											"Watu Walioingia (",
+											joinedUsers.length,
+											")"
+										]
+									}), /* @__PURE__ */ import_jsx_runtime.jsx("button", {
+										type: "button",
+										onClick: onRefreshUsers,
+										className: "blue-action rounded-lg px-3 py-1.5 text-[11px] font-bold",
+										children: "Refresh List"
+									})]
+								}),
+								/* @__PURE__ */ import_jsx_runtime.jsx("input", {
+									type: "text",
+									value: userSearch,
+									onChange: (e) => setUserSearch(e.target.value),
+									placeholder: "Tafuta jina, @username, au timu…",
+									className: "w-full rounded-xl bg-slate-950 border border-sky-500/40 px-3.5 py-2.5 text-white"
+								}),
+								/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+									className: "space-y-2 max-h-[55vh] overflow-y-auto pr-1",
+									children: [joinedUsers.filter((u) => {
+										const q = userSearch.trim().toLowerCase();
+										if (!q) return true;
+										return `${u.displayName} ${u.username} ${u.teamName || ""} ${u.favoriteGame || ""}`.toLowerCase().includes(q);
+									}).map((u) => /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+										className: "rounded-xl bg-slate-950/75 border border-sky-500/25 p-3 flex items-center gap-3",
+										children: [
+											/* @__PURE__ */ import_jsx_runtime.jsx(AvatarImage, {
+												src: u.photoUrl,
+												name: u.displayName,
+												size: 40
+											}),
+											/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+												className: "min-w-0 flex-1",
+												children: [/* @__PURE__ */ import_jsx_runtime.jsx("div", {
+													className: "font-extrabold text-white truncate",
+													children: u.displayName
+												}), /* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+													className: "text-[11px] text-sky-300 truncate",
+													children: [
+														"@",
+														u.username,
+														" · ",
+														u.favoriteGame || "eFootball",
+														u.teamName ? ` · ${u.teamName}` : ""
+													]
+												})]
+											}),
+											/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+												className: "text-right text-[10px] text-slate-400 shrink-0 tabular-nums",
+												children: [/* @__PURE__ */ import_jsx_runtime.jsxs("div", {
+													className: "text-[#ffd600] font-bold",
+													children: [u.followersCount, " followers"]
+												}), /* @__PURE__ */ import_jsx_runtime.jsx("div", {
+													className: "truncate max-w-[90px]",
+													children: u.uid.slice(0, 8)
+												})]
+											})
+										]
+									}, u.uid)), joinedUsers.length === 0 ? /* @__PURE__ */ import_jsx_runtime.jsx("div", {
+										className: "rounded-xl bg-slate-950/60 border border-sky-500/25 p-6 text-center text-slate-400",
+										children: "Hakuna watumiaji waliopatikana bado."
+									}) : null]
+								})
+							]
 						}) : null
 					]
 				})
@@ -59771,6 +60486,7 @@ var AuthModal = ({ onClose, onSuccess }) => {
 	const [password, setPassword] = import_react.useState("");
 	const [loading, setLoading] = import_react.useState(false);
 	const [error, setError] = import_react.useState("");
+	const [notice, setNotice] = import_react.useState("");
 	const handleGoogleAdmin = async () => {
 		setError("");
 		setLoading(true);
@@ -59787,11 +60503,27 @@ var AuthModal = ({ onClose, onSuccess }) => {
 	const handleEmailAdmin = async (e) => {
 		e.preventDefault();
 		setError("");
+		setNotice("");
 		setLoading(true);
 		try {
 			await signInWithEmail(email, password);
 			onSuccess();
 			onClose();
+		} catch (err) {
+			setError(getFirebaseAuthErrorMessage(err));
+		} finally {
+			setLoading(false);
+		}
+	};
+	const handleResetPassword = async () => {
+		setError("");
+		setNotice("");
+		const targetEmail = email.trim() || "pclegapro@gmail.com";
+		setEmail(targetEmail);
+		setLoading(true);
+		try {
+			await sendPasswordReset(targetEmail);
+			setNotice(`Link ya kuweka/kubadili password imetumwa kwenda ${targetEmail}.`);
 		} catch (err) {
 			setError(getFirebaseAuthErrorMessage(err));
 		} finally {
@@ -59867,11 +60599,25 @@ var AuthModal = ({ onClose, onSuccess }) => {
 								className: "text-xs text-red-300 font-semibold leading-snug",
 								children: error
 							}) : null,
+							notice ? /* @__PURE__ */ import_jsx_runtime.jsx("p", {
+								className: "text-xs text-emerald-300 font-semibold leading-snug",
+								children: notice
+							}) : null,
 							/* @__PURE__ */ import_jsx_runtime.jsxs("button", {
 								type: "submit",
 								disabled: loading,
 								className: "w-full blue-action rounded-xl py-2.5 text-sm font-extrabold inline-flex items-center justify-center gap-2 disabled:opacity-60",
 								children: [/* @__PURE__ */ import_jsx_runtime.jsx(Shield, { className: "w-4 h-4" }), loading ? "Inaingia…" : "Fungua Admin Dashboard"]
+							}),
+							/* @__PURE__ */ import_jsx_runtime.jsx("div", {
+								className: "text-center pt-1",
+								children: /* @__PURE__ */ import_jsx_runtime.jsx("button", {
+									type: "button",
+									disabled: loading,
+									onClick: handleResetPassword,
+									className: "text-[11px] font-bold text-sky-300 underline disabled:opacity-60",
+									children: "Umesahau / Weka Password ya Admin"
+								})
 							})
 						]
 					})
@@ -59922,7 +60668,10 @@ var AppErrorBoundary = class extends import_react.Component {
 	}
 };
 function ELiveTvApp() {
-	const [activeTab, setActiveTab] = import_react.useState("home");
+	const isLiveCompanionDefault = isCapacitorNative() || typeof window !== "undefined" && new URLSearchParams(window.location.search).get("mode") === "live";
+	const [showFullApp, setShowFullApp] = import_react.useState(false);
+	const isCompactLiveMode = isLiveCompanionDefault && !showFullApp;
+	const [activeTab, setActiveTab] = import_react.useState(isLiveCompanionDefault ? "live" : "home");
 	const [authReady, setAuthReady] = import_react.useState(false);
 	const [fbUser, setFbUser] = import_react.useState(null);
 	const [isEmailVerified, setIsEmailVerified] = import_react.useState(false);
@@ -59942,6 +60691,8 @@ function ELiveTvApp() {
 	})));
 	const [streams, setStreams] = import_react.useState([]);
 	const [replays, setReplays] = import_react.useState([]);
+	const [externalLives, setExternalLives] = import_react.useState([]);
+	const [joinedUsers, setJoinedUsers] = import_react.useState([]);
 	const [onlineCount, setOnlineCount] = import_react.useState(1);
 	const [unreadChat, setUnreadChat] = import_react.useState(0);
 	const [unreadNotif, setUnreadNotif] = import_react.useState(2);
@@ -60084,6 +60835,21 @@ function ELiveTvApp() {
 			}));
 		} catch {}
 		try {
+			const extSnap = await getDocs(query(collection(db, "externalLives"), where("platform", "in", ["youtube", "tiktok"]), limit(30)));
+			setExternalLives(extSnap.docs.map((d) => {
+				const data = d.data();
+				return {
+					...data,
+					id: d.id,
+					createdAt: data.createdAt?.toDate ? data.createdAt.toDate().toISOString() : (/* @__PURE__ */ new Date()).toISOString()
+				};
+			}));
+		} catch {}
+		try {
+			const uSnap = await getDocs(query(collection(db, "users"), where("uid", "!=", ""), limit(100)));
+			if (!uSnap.empty) setJoinedUsers(uSnap.docs.map((d) => d.data()));
+		} catch {}
+		try {
 			const list = (await getDocs(query(collection(db, "replays"), where("game", "!=", ""), limit(30)))).docs.map((d) => {
 				const data = d.data();
 				return {
@@ -60217,13 +60983,13 @@ function ELiveTvApp() {
 						}),
 						/* @__PURE__ */ import_jsx_runtime.jsx("nav", {
 							className: "hidden md:flex items-center gap-5 text-xs font-extrabold tracking-wide uppercase",
-							children: [
+							children: (isCompactLiveMode ? [["live", "Live & Screen Share"], ["profile", "Server & Timu"]] : [
 								["home", "Home"],
 								["live", "Live"],
 								["matchday", "Match Day"],
 								["chat", "Chat"],
 								["profile", "Profile"]
-							].map(([id, label]) => /* @__PURE__ */ import_jsx_runtime.jsx("button", {
+							]).map(([id, label]) => /* @__PURE__ */ import_jsx_runtime.jsx("button", {
 								type: "button",
 								onClick: () => setActiveTab(id),
 								className: `whitespace-nowrap transition-colors pb-1 border-b-2 ${activeTab === id ? "text-[#ffd600] border-[#ffd600]" : "text-slate-100 border-transparent hover:text-white"}`,
@@ -60331,6 +61097,8 @@ function ELiveTvApp() {
 					activeTab === "live" ? /* @__PURE__ */ import_jsx_runtime.jsx(LiveView, {
 						streams,
 						replays,
+						externalLives,
+						joinedUsers,
 						currentUser: profile,
 						isSignedIn: Boolean(fbUser),
 						isAdmin,
@@ -60347,6 +61115,8 @@ function ELiveTvApp() {
 							...x,
 							viewsCount: x.viewsCount + 1
 						} : x)),
+						onExternalLiveAdded: (item) => setExternalLives((prev) => prev.some((x) => x.id === item.id) ? prev.map((x) => x.id === item.id ? item : x) : [item, ...prev]),
+						onExternalLiveDeleted: (id) => setExternalLives((prev) => prev.filter((x) => x.id !== id)),
 						onRequestSignIn: handleSignIn
 					}) : null,
 					activeTab === "matchday" ? /* @__PURE__ */ import_jsx_runtime.jsx(MatchDayView, {
@@ -60379,7 +61149,13 @@ function ELiveTvApp() {
 						onToggleDataSaver: setDataSaver,
 						onSignIn: handleSignIn,
 						onSignOut: handleSignOut,
-						onProfileUpdated: setProfile,
+						onProfileUpdated: (updated) => {
+							setProfile(updated);
+							setJoinedUsers((prev) => prev.some((u) => u.uid === updated.uid) ? prev.map((u) => u.uid === updated.uid ? updated : u) : [updated, ...prev]);
+						},
+						isCompactLiveMode,
+						isLiveCompanionDefault,
+						onToggleFullApp: () => setShowFullApp((prev) => !prev),
 						onOpenAdmin: handleOpenAdmin
 					}) : null
 				]
@@ -60388,22 +61164,35 @@ function ELiveTvApp() {
 				"aria-label": "Bottom Navigation",
 				className: "fixed bottom-0 left-0 right-0 z-40 bg-[#030e2a]/95 backdrop-blur-md border-t-2 border-[#2582ff]/80 shadow-[0_-4px_20px_rgba(14,165,233,0.25)] pb-safe",
 				children: /* @__PURE__ */ import_jsx_runtime.jsx("div", {
-					className: "max-w-5xl mx-auto grid grid-cols-5 h-16",
-					children: [
+					className: `max-w-5xl mx-auto grid h-16 ${isCompactLiveMode ? "grid-cols-2" : "grid-cols-5"}`,
+					children: (isCompactLiveMode ? [{
+						id: "live",
+						label: "LIVE & SCREEN SHARE",
+						icon: Tv,
+						badge: 0
+					}, {
+						id: "profile",
+						label: "SERVER & TIMU",
+						icon: User,
+						badge: 0
+					}] : [
 						{
 							id: "home",
 							label: config.navHome || "HOME",
-							icon: House
+							icon: House,
+							badge: 0
 						},
 						{
 							id: "live",
 							label: config.navLive || "LIVE",
-							icon: Tv
+							icon: Tv,
+							badge: 0
 						},
 						{
 							id: "matchday",
 							label: config.navMatchDay || "MATCH DAY",
-							icon: Trophy
+							icon: Trophy,
+							badge: 0
 						},
 						{
 							id: "chat",
@@ -60414,9 +61203,10 @@ function ELiveTvApp() {
 						{
 							id: "profile",
 							label: config.navProfile || "PROFILE",
-							icon: User
+							icon: User,
+							badge: 0
 						}
-					].map(({ id, label, icon: Icon, badge }) => {
+					]).map(({ id, label, icon: Icon, badge }) => {
 						const active = activeTab === id;
 						return /* @__PURE__ */ import_jsx_runtime.jsxs("button", {
 							type: "button",
@@ -60612,7 +61402,9 @@ function ELiveTvApp() {
 				activeStreams: streams,
 				chatThreads: threads,
 				notifications,
+				joinedUsers,
 				onClose: () => setShowAdmin(false),
+				onRefreshUsers: loadPublicData,
 				onConfigSaved: setConfig,
 				onMatchSaved: (m) => setMatches((prev) => prev.some((x) => x.id === m.id) ? prev.map((x) => x.id === m.id ? m : x) : [m, ...prev]),
 				onMatchDeleted: (id) => setMatches((prev) => prev.filter((x) => x.id !== id)),

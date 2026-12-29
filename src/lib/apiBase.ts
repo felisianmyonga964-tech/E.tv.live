@@ -15,6 +15,7 @@ declare global {
 
 const STORAGE_KEY = 'e_live_tv_api_base';
 const ENV_BASE = (import.meta.env.VITE_API_BASE_URL || '').trim().replace(/\/+$/, '');
+const DEFAULT_NATIVE_API_BASE = 'https://e-live-tv.ai.studio';
 
 function readStoredBase(): string {
   try {
@@ -25,7 +26,7 @@ function readStoredBase(): string {
 }
 
 export function getApiBaseUrl(): string {
-  return ENV_BASE || readStoredBase();
+  return ENV_BASE || readStoredBase() || (isCapacitorNative() ? DEFAULT_NATIVE_API_BASE : '');
 }
 
 export function setApiBaseUrl(url: string): void {

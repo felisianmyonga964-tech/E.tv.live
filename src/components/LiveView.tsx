@@ -1,10 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Camera,
+  ExternalLink,
   Eye,
   Film,
   Gamepad2,
+  Link2,
   MonitorUp,
+  Pencil,
   Play,
   Radio,
   Send,
@@ -15,6 +18,7 @@ import {
   WifiLow,
   X,
 } from 'lucide-react';
+import { signInAnonymously } from 'firebase/auth';
 import {
   deleteDoc,
   doc,
@@ -24,14 +28,15 @@ import {
   updateDoc,
 } from 'firebase/firestore';
 import {
+  ExternalLive,
   LiveReplay,
   LiveStream,
   StreamChatMessage,
   SUPPORTED_GAMES,
   UserProfile,
 } from '../types';
-import { db } from '../lib/firebase';
-import { apiUrl, hasConfiguredBackend, wsUrl } from '../lib/apiBase';
+import { auth, db } from '../lib/firebase';
+import { apiUrl, getApiBaseUrl, hasConfiguredBackend, wsUrl } from '../lib/apiBase';
 import { signaling } from '../lib/wsClient';
 import { AvatarImage, TeamCrest } from './BrandMark';
 import {
@@ -42,10 +47,17 @@ import {
   isSafeMediaUrl,
   uploadMediaToServer,
 } from '../lib/mediaUtils';
+import {
+  parseExternalLiveUrl,
+  youtubeEmbedUrl,
+  youtubeThumbnailUrl,
+} from '../lib/liveLinks';
 
 interface LiveViewProps {
   streams: LiveStream[];
   replays: LiveReplay[];
+  externalLives: ExternalLive[];
+  joinedUsers: UserProfile[];
   currentUser: UserProfile | null;
   isSignedIn: boolean;
   isAdmin: boolean;
@@ -56,6 +68,8 @@ interface LiveViewProps {
   onReplayAdded: (replay: LiveReplay) => void;
   onReplayDeleted: (id: string) => void;
   onReplayViewed: (id: string) => void;
+  onExternalLiveAdded: (item: ExternalLive) => void;
+  onExternalLiveDeleted: (id: string) => void;
   onRequestSignIn: () => void;
 }
 
@@ -63,7 +77,16 @@ declare global {
   interface Window {
     AndroidMediaProjection?: {
       isAvailable?: () => boolean;
-      startCapture?: (streamId: string, wsServerUrl?: string, hostName?: string, game?: string) => void;
+      startCapture?: (
+        streamId: string,
+        apiBaseUrl?: string,
+        hostName?: string,
+        game?: string,
+        streamToken?: string,
+        hostUid?: string,
+        streamTitle?: string,
+        lowBandwidth?: boolean
+      ) => void;
       stopCapture?: () => void;
     };
     __onMediaProjectionStatus?: (status: string, message?: string) => void;
@@ -73,6 +96,8 @@ declare global {
 export const LiveView: React.FC<LiveViewProps> = ({
   streams,
   replays,
+  externalLives,
+  joinedUsers,
   currentUser,
   isSignedIn,
   isAdmin,
@@ -83,6 +108,8 @@ export const LiveView: React.FC<LiveViewProps> = ({
   onReplayAdded,
   onReplayDeleted,
   onReplayViewed,
+  onExternalLiveAdded,
+  onExternalLiveDeleted,
   onRequestSignIn,
 }) => {
   const [selectedGame, setSelectedGame] = useState<string>('All');
@@ -96,7 +123,11 @@ export const LiveView: React.FC<LiveViewProps> = ({
 
   // Hosting state
   const [isHosting, setIsHosting] = useState(false);
+  const [isNativeHosting, setIsNativeHosting] = useState(false);
+  const [nativeStatusMsg, setNativeStatusMsg] = useState('');
   const [hostedStreamId, setHostedStreamId] = useState<string | null>(null);
+  const [relayFrame, setRelayFrame] = useState('');
+  const streamTokenRef = useRef('');
   const localStreamRef = useRef<MediaStream | null>(null);
   const localVideoRef = useRef<HTMLVideoElement | null>(null);
   const hostPeersRef = useRef<Map<string, RTCPeerConnection>>(new Map());
@@ -115,6 +146,16 @@ export const LiveView: React.FC<LiveViewProps> = ({
   const [uploadError, setUploadError] = useState('');
   const [uploadingReplay, setUploadingReplay] = useState(false);
   const highlightsRef = useRef<HTMLElement | null>(null);
+
+  // TikTok & YouTube Live Links state
+  const [showAddLinkModal, setShowAddLinkModal] = useState(false);
+  const [editingLinkId, setEditingLinkId] = useState<string | null>(null);
+  const [linkUrl, setLinkUrl] = useState('');
+  const [linkTitle, setLinkTitle] = useState('');
+  const [linkGame, setLinkGame] = useState<string>('eFootball');
+  const [linkError, setLinkError] = useState('');
+  const [savingLink, setSavingLink] = useState(false);
+  const [watchingExternal, setWatchingExternal] = useState<ExternalLive | null>(null);
 
   // Viewing state
   const [watchingStream, setWatchingStream] = useState<LiveStream | null>(null);
@@ -148,11 +189,24 @@ export const LiveView: React.FC<LiveViewProps> = ({
     window.__onMediaProjectionStatus = (status: string, message?: string) => {
       if (status === 'error' || status === 'denied') {
         setCaptureError(message || 'Screen capture permission denied on Android.');
-      } else if (status === 'started') {
-        setCaptureError('');
-      } else if (status === 'stopped') {
+        setIsNativeHosting(false);
         setIsHosting(false);
         setHostedStreamId(null);
+        setNativeStatusMsg('');
+        setRelayFrame('');
+      } else if (status === 'warning') {
+        setNativeStatusMsg(message || '');
+      } else if (status === 'started') {
+        setCaptureError('');
+        setIsNativeHosting(true);
+        setIsHosting(true);
+        setNativeStatusMsg(message || 'Live inapeperusha screen yako!');
+      } else if (status === 'stopped') {
+        setIsNativeHosting(false);
+        setIsHosting(false);
+        setHostedStreamId(null);
+        setNativeStatusMsg('');
+        setRelayFrame('');
       }
     };
     return () => {
@@ -201,7 +255,6 @@ export const LiveView: React.FC<LiveViewProps> = ({
           setIsHosting(true);
           setViewerCount(0);
           setChatMessages([]);
-          window.AndroidMediaProjection?.startCapture?.(msg.streamId);
           break;
         }
 
@@ -209,6 +262,23 @@ export const LiveView: React.FC<LiveViewProps> = ({
           if (msg.streamId === watchingStream?.id) {
             setViewerCount(Number(msg.viewerCount || 0));
             setChatMessages(Array.isArray(msg.recentChat) ? msg.recentChat : []);
+            if (msg.mode === 'relay') {
+              setViewerStatus('connecting');
+            }
+          }
+          break;
+        }
+
+        case 'stream:frame': {
+          if (
+            msg.streamId === activeStreamId &&
+            typeof msg.frame === 'string' &&
+            msg.frame.startsWith('data:image/jpeg;base64,')
+          ) {
+            setRelayFrame(msg.frame);
+            if (watchingStream && msg.streamId === watchingStream.id) {
+              setViewerStatus('connected');
+            }
           }
           break;
         }
@@ -232,6 +302,7 @@ export const LiveView: React.FC<LiveViewProps> = ({
         case 'stream:ended': {
           if (msg.streamId === watchingStream?.id) {
             setViewerStatus('ended');
+            setRelayFrame('');
             closeViewerConnection();
           }
           break;
@@ -515,6 +586,16 @@ export const LiveView: React.FC<LiveViewProps> = ({
 
     if (hostedStreamId) {
       signaling.send({ type: 'stream:stop', streamId: hostedStreamId });
+      if (isNativeHosting && hasConfiguredBackend()) {
+        fetch(apiUrl('/api/stream-frame/stop'), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            streamId: hostedStreamId,
+            streamToken: streamTokenRef.current,
+          }),
+        }).catch(() => {});
+      }
     }
     window.AndroidMediaProjection?.stopCapture?.();
     for (const pc of hostPeersRef.current.values()) {
@@ -531,6 +612,10 @@ export const LiveView: React.FC<LiveViewProps> = ({
         localVideoRef.current.srcObject = null;
       }
       setIsHosting(false);
+      setIsNativeHosting(false);
+      setNativeStatusMsg('');
+      setRelayFrame('');
+      streamTokenRef.current = '';
       setHostedStreamId(null);
       setViewerCount(0);
       setChatMessages([]);
@@ -549,17 +634,33 @@ export const LiveView: React.FC<LiveViewProps> = ({
       let mediaStream: MediaStream;
       if (mode === 'screen') {
         if (window.AndroidMediaProjection?.isAvailable?.() && window.AndroidMediaProjection.startCapture) {
+          if (!hasConfiguredBackend()) {
+            throw new Error(
+              'Weka Server URL (https://...) kwenye Server & Timu kwanza ili kushare screen live.'
+            );
+          }
           const finalTitle = streamTitle.trim() || `${streamGame} Live Gameplay`;
           const nativeStreamId = `live_${Date.now()}`;
+          const token = `tok_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+          const hostUid = currentUser?.uid || `android_${Date.now()}`;
+          const hostName = currentUser?.displayName || 'Android Streamer';
+          streamTokenRef.current = token;
           streamMetaRef.current = { title: finalTitle, game: streamGame };
           setShowStartModal(false);
           setWatchingStream(null);
           closeViewerConnection();
+          setRelayFrame('');
+          setHostedStreamId(nativeStreamId);
+          setIsNativeHosting(true);
+          setIsHosting(true);
+          setNativeStatusMsg('Inaomba ruhusa ya Android Screen Share…');
           signaling.send({
             type: 'stream:start',
             streamId: nativeStreamId,
-            hostUid: currentUser?.uid || `guest_${Date.now()}`,
-            hostName: currentUser?.displayName || 'Android Streamer',
+            mode: 'relay',
+            streamToken: token,
+            hostUid,
+            hostName,
             hostAvatar: currentUser?.photoUrl || '',
             title: finalTitle,
             game: streamGame,
@@ -567,9 +668,13 @@ export const LiveView: React.FC<LiveViewProps> = ({
           });
           window.AndroidMediaProjection.startCapture(
             nativeStreamId,
-            wsUrl(),
-            currentUser?.displayName || 'Android Streamer',
-            streamGame
+            getApiBaseUrl(),
+            hostName,
+            streamGame,
+            token,
+            hostUid,
+            finalTitle,
+            lowBandwidth
           );
           return;
         }
@@ -629,6 +734,7 @@ export const LiveView: React.FC<LiveViewProps> = ({
   const joinStream = (stream: LiveStream) => {
     if (isHosting) stopHosting();
     closeViewerConnection();
+    setRelayFrame('');
     setWatchingStream(stream);
     setViewerStatus('connecting');
     setViewerCount(stream.viewerCount);
@@ -641,6 +747,7 @@ export const LiveView: React.FC<LiveViewProps> = ({
       signaling.send({ type: 'stream:leave', streamId: watchingStream.id });
     }
     closeViewerConnection();
+    setRelayFrame('');
     setWatchingStream(null);
     setViewerStatus('idle');
     setChatMessages([]);
@@ -669,7 +776,23 @@ export const LiveView: React.FC<LiveViewProps> = ({
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
           <div className="lg:col-span-8 stadium-card rounded-2xl overflow-hidden flex flex-col">
             <div className="relative bg-black aspect-video w-full flex items-center justify-center">
-              {isHosting ? (
+              {relayFrame ? (
+                <img
+                  src={relayFrame}
+                  alt="Live gameplay screen"
+                  className="w-full h-full object-contain bg-black"
+                />
+              ) : isHosting && isNativeHosting ? (
+                <div className="w-full h-full flex flex-col items-center justify-center bg-gradient-to-br from-[#061844] to-[#020817] text-center p-5 gap-2">
+                  <MonitorUp className="w-10 h-10 text-[#ffd600]" />
+                  <p className="text-sm font-extrabold text-white">
+                    {nativeStatusMsg || 'Android Screen Share Iko Live'}
+                  </p>
+                  <p className="text-xs text-sky-200 max-w-sm">
+                    Unaweza kufungua eFootball, FC 27 au mchezo wowote sasa — live itaendelea kwenye background na kuonekana kwa watazamaji wote.
+                  </p>
+                </div>
+              ) : isHosting ? (
                 <video
                   ref={localVideoRef}
                   autoPlay
@@ -698,11 +821,19 @@ export const LiveView: React.FC<LiveViewProps> = ({
                 </span>
               </div>
 
-              {!isHosting && viewerStatus === 'connecting' ? (
+              {!isHosting && viewerStatus === 'connecting' && !relayFrame ? (
                 <div className="absolute inset-0 flex flex-col items-center justify-center bg-slate-950/75 text-center p-4">
                   <Radio className="w-8 h-8 text-yellow-400 mb-2" />
-                  <p className="text-sm font-bold text-white">Connecting WebRTC stream…</p>
-                  <p className="text-xs text-sky-200 mt-1">Direct peer connection — no invite code required</p>
+                  <p className="text-sm font-bold text-white">
+                    {watchingStream?.mode === 'relay'
+                      ? 'Inapakia screen live ya Android…'
+                      : 'Connecting WebRTC stream…'}
+                  </p>
+                  <p className="text-xs text-sky-200 mt-1">
+                    {watchingStream?.mode === 'relay'
+                      ? 'Live Relay — inafanya kazi kwenye 4G/5G na Wi-Fi'
+                      : 'Direct peer connection — no invite code required'}
+                  </p>
                 </div>
               ) : null}
 
@@ -929,6 +1060,214 @@ export const LiveView: React.FC<LiveViewProps> = ({
           {replayNotice}
         </div>
       ) : null}
+
+      {/* TIKTOK & YOUTUBE LIVE LINKS */}
+      <section className="navy-panel rounded-2xl p-4 sm:p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2 min-w-0">
+            <Link2 className="w-5 h-5 text-[#ffd600] shrink-0" />
+            <div className="min-w-0">
+              <h2
+                className="text-xl sm:text-2xl font-extrabold italic text-[#ffd600] leading-none"
+                style={{ fontFamily: 'var(--font-display)' }}
+              >
+                TIKTOK &amp; YOUTUBE LIVE
+              </h2>
+              <p className="text-[11px] text-sky-200 mt-0.5">
+                Bandika link ya live kutoka TikTok au YouTube watu wote watazame hapa.
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              setEditingLinkId(null);
+              setLinkUrl('');
+              setLinkTitle('');
+              setLinkError('');
+              setLinkGame(selectedGame === 'All' ? 'eFootball' : selectedGame);
+              setShowAddLinkModal(true);
+            }}
+            className="gold-action rounded-xl px-3.5 py-2 text-xs font-extrabold inline-flex items-center gap-1.5 shrink-0"
+          >
+            <Link2 className="w-3.5 h-3.5" />
+            + Weka Live Link
+          </button>
+        </div>
+
+        {(() => {
+          const filteredLinks =
+            selectedGame === 'All'
+              ? externalLives
+              : externalLives.filter((item) => item.game === selectedGame);
+          if (filteredLinks.length === 0) {
+            return (
+              <div className="rounded-xl bg-slate-950/60 border border-sky-500/25 p-5 text-center text-xs text-slate-300">
+                Hakuna link ya TikTok au YouTube Live bado. Bonyeza <strong className="text-[#ffd600]">+ Weka Live Link</strong> kuweka ya kwanza.
+              </div>
+            );
+          }
+          return (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+              {filteredLinks.map((item) => {
+                const isYT = item.platform === 'youtube';
+                const thumb = isYT ? youtubeThumbnailUrl(item.embedId) : '';
+                return (
+                  <div
+                    key={item.id}
+                    className="rounded-2xl overflow-hidden bg-slate-950/80 border border-sky-500/35 hover:border-[#ffd600] transition-colors flex flex-col"
+                  >
+                    <div className="relative aspect-video bg-gradient-to-br from-[#0c2b6b] via-[#071636] to-[#020817] flex items-center justify-center overflow-hidden">
+                      {thumb ? (
+                        <img
+                          src={thumb}
+                          alt={item.title}
+                          className="w-full h-full object-cover"
+                          loading="lazy"
+                        />
+                      ) : (
+                        <div className="flex flex-col items-center gap-1.5 text-center px-4">
+                          <Radio
+                            className={`w-10 h-10 ${isYT ? 'text-red-500' : 'text-cyan-300'}`}
+                          />
+                          <span className="text-xs font-extrabold tracking-wide text-white uppercase">
+                            {isYT ? 'YouTube Live' : 'TikTok Live'}
+                          </span>
+                        </div>
+                      )}
+                      <span
+                        className={`absolute top-2 left-2 rounded-md px-2 py-0.5 text-[10px] font-extrabold text-white uppercase ${
+                          isYT ? 'bg-red-600' : 'bg-black border border-cyan-400/70 text-cyan-200'
+                        }`}
+                      >
+                        {isYT ? 'YouTube LIVE' : 'TikTok LIVE'}
+                      </span>
+                      {(() => {
+                        const myUid = currentUser?.uid || auth.currentUser?.uid || '';
+                        const canManage = isAdmin || Boolean(myUid && myUid === item.hostUid);
+                        if (!canManage) return null;
+                        return (
+                          <div className="absolute top-2 right-2 flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingLinkId(item.id);
+                                setLinkUrl(item.url);
+                                setLinkTitle(item.title);
+                                setLinkGame(item.game);
+                                setLinkError('');
+                                setShowAddLinkModal(true);
+                              }}
+                              className="w-7 h-7 rounded-lg bg-sky-950/90 border border-sky-400/50 text-sky-100 flex items-center justify-center"
+                              aria-label="Hariri live link"
+                            >
+                              <Pencil className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                try {
+                                  await deleteDoc(doc(db, 'externalLives', item.id));
+                                  onExternalLiveDeleted(item.id);
+                                  signaling.send({ type: 'match:broadcast' });
+                                } catch {
+                                  // ignore
+                                }
+                              }}
+                              className="w-7 h-7 rounded-lg bg-red-950/90 border border-red-400/50 text-red-200 flex items-center justify-center"
+                              aria-label="Futa live link"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        );
+                      })()}
+                    </div>
+                    <div className="p-3 space-y-2.5 flex-1 flex flex-col justify-between">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <AvatarImage src={item.hostAvatar} name={item.hostName} size={34} />
+                        <div className="min-w-0 flex-1">
+                          <h3 className="text-xs font-extrabold text-white truncate">{item.title}</h3>
+                          <p className="text-[11px] text-sky-300 truncate">
+                            {item.hostName} · {item.game}
+                          </p>
+                        </div>
+                      </div>
+                      {isYT && item.embedId ? (
+                        <button
+                          type="button"
+                          onClick={() => setWatchingExternal(item)}
+                          className="w-full gold-action rounded-xl py-2 text-xs font-extrabold inline-flex items-center justify-center gap-1.5"
+                        >
+                          <Play className="w-3.5 h-3.5" />
+                          Tazama Hapa
+                        </button>
+                      ) : (
+                        <a
+                          href={item.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="w-full blue-action rounded-xl py-2 text-xs font-extrabold inline-flex items-center justify-center gap-1.5"
+                        >
+                          <ExternalLink className="w-3.5 h-3.5" />
+                          {isYT ? 'Fungua YouTube Live' : 'Fungua TikTok Live'}
+                        </a>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          );
+        })()}
+      </section>
+
+      {/* WATU WALIOINGIA (Joined Community Members) */}
+      <section className="navy-panel rounded-2xl p-4 sm:p-5 space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <Users className="w-5 h-5 text-[#ffd600] shrink-0" />
+            <div className="min-w-0">
+              <h2
+                className="text-xl sm:text-2xl font-extrabold italic text-[#ffd600] leading-none"
+                style={{ fontFamily: 'var(--font-display)' }}
+              >
+                WATU WALIOINGIA
+              </h2>
+              <p className="text-[11px] text-sky-200 mt-0.5">
+                Wachezaji {joinedUsers.length} wapo kwenye E_ LIVE TV
+              </p>
+            </div>
+          </div>
+          <span className="rounded-lg bg-[#061844] border border-yellow-400/50 px-2.5 py-1 text-xs font-extrabold text-[#ffd600] tabular-nums shrink-0">
+            {joinedUsers.length}
+          </span>
+        </div>
+
+        {joinedUsers.length === 0 ? (
+          <div className="rounded-xl bg-slate-950/60 border border-sky-500/25 p-4 text-center text-xs text-slate-300">
+            Bado hakuna wachezaji walioonekana hapa.
+          </div>
+        ) : (
+          <div className="flex items-stretch gap-2.5 overflow-x-auto no-scrollbar pb-1">
+            {joinedUsers.slice(0, 20).map((u) => (
+              <div
+                key={u.uid}
+                className="w-[116px] shrink-0 rounded-xl bg-slate-950/75 border border-sky-500/30 p-2.5 flex flex-col items-center text-center gap-1.5"
+              >
+                <AvatarImage src={u.photoUrl} name={u.displayName} size={44} className="ring-2 ring-sky-400/60" />
+                <div className="text-[11px] font-extrabold text-white truncate w-full">
+                  {u.displayName}
+                </div>
+                <div className="text-[10px] text-sky-300 truncate w-full">
+                  {u.teamName || u.favoriteGame || 'Gamer'}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
 
       {/* HIGHLIGHTS & MARUDIO (Replays saved after live ends or uploaded) */}
       <section ref={highlightsRef} className="navy-panel rounded-2xl p-4 sm:p-5 space-y-4">
@@ -1330,6 +1669,200 @@ export const LiveView: React.FC<LiveViewProps> = ({
                 <Camera className="w-4 h-4" />
                 Stream with Camera (Mobile Fallback)
               </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {/* Add TikTok / YouTube Live Link Modal */}
+      {showAddLinkModal ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-3">
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              setLinkError('');
+              const parsed = parseExternalLiveUrl(linkUrl);
+              if (!parsed) {
+                setLinkError('Weka link sahihi ya YouTube au TikTok Live (mf. https://youtube.com/live/... au https://tiktok.com/@jina/live).');
+                return;
+              }
+              setSavingLink(true);
+              try {
+                let activeUser = auth.currentUser;
+                if (!activeUser) {
+                  const cred = await signInAnonymously(auth);
+                  activeUser = cred.user;
+                }
+                const existingItem = editingLinkId
+                  ? externalLives.find((x) => x.id === editingLinkId)
+                  : undefined;
+                const id = existingItem
+                  ? existingItem.id
+                  : `ext_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+                const cleanTitle =
+                  linkTitle.trim().slice(0, 100) ||
+                  (parsed.platform === 'youtube' ? 'YouTube Live Stream' : 'TikTok Live Stream');
+                const hostUid = existingItem?.hostUid || activeUser.uid;
+                const hostName =
+                  existingItem?.hostName ||
+                  currentUser?.displayName ||
+                  activeUser.displayName ||
+                  `Player ${activeUser.uid.slice(0, 4).toUpperCase()}`;
+                const hostAvatar =
+                  existingItem?.hostAvatar ?? (currentUser?.photoUrl || activeUser.photoURL || '');
+                const item: ExternalLive = {
+                  id,
+                  platform: parsed.platform,
+                  title: cleanTitle,
+                  hostUid,
+                  hostName,
+                  hostAvatar,
+                  url: parsed.url,
+                  ...(parsed.embedId ? { embedId: parsed.embedId } : {}),
+                  game: linkGame,
+                  createdAt: existingItem?.createdAt || new Date().toISOString(),
+                };
+                await setDoc(doc(db, 'externalLives', id), {
+                  platform: item.platform,
+                  title: item.title,
+                  hostUid: item.hostUid,
+                  hostName: item.hostName,
+                  hostAvatar: item.hostAvatar || '',
+                  url: item.url,
+                  ...(item.embedId ? { embedId: item.embedId } : {}),
+                  game: item.game,
+                  createdAt: serverTimestamp(),
+                });
+                onExternalLiveAdded(item);
+                signaling.send({ type: 'match:broadcast' });
+                setLinkUrl('');
+                setLinkTitle('');
+                setEditingLinkId(null);
+                setShowAddLinkModal(false);
+              } catch {
+                setLinkError('Imeshindwa kuhifadhi link. Angalia mtandao kisha ujaribu tena.');
+              } finally {
+                setSavingLink(false);
+              }
+            }}
+            className="navy-panel w-full max-w-md rounded-2xl p-5 space-y-3.5"
+          >
+            <div className="flex items-center justify-between">
+              <h3
+                className="text-xl font-extrabold italic text-[#ffd600]"
+                style={{ fontFamily: 'var(--font-display)' }}
+              >
+                {editingLinkId ? 'HARIRI LIVE LINK' : 'WEKA TIKTOK / YOUTUBE LIVE'}
+              </h3>
+              <button
+                type="button"
+                onClick={() => {
+                  setEditingLinkId(null);
+                  setShowAddLinkModal(false);
+                }}
+                className="w-8 h-8 rounded-full bg-slate-800 text-white flex items-center justify-center"
+                aria-label="Funga"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-sky-200 mb-1">Link ya Live (YouTube au TikTok)</label>
+              <input
+                type="text"
+                inputMode="url"
+                required
+                value={linkUrl}
+                onChange={(e) => setLinkUrl(e.target.value)}
+                placeholder="https://www.youtube.com/live/... au https://www.tiktok.com/@.../live"
+                className="w-full rounded-xl bg-slate-950 border border-sky-500/40 px-3 py-2.5 text-sm text-white focus:outline-none focus:ring-2 focus:ring-[#ffd600]"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-sky-200 mb-1">Kichwa cha Live</label>
+              <input
+                type="text"
+                maxLength={100}
+                value={linkTitle}
+                onChange={(e) => setLinkTitle(e.target.value)}
+                placeholder="Mf. Mashindano ya eFootball Live"
+                className="w-full rounded-xl bg-slate-950 border border-sky-500/40 px-3 py-2.5 text-sm text-white focus:outline-none focus:ring-2 focus:ring-[#ffd600]"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-sky-200 mb-1">Mchezo</label>
+              <select
+                value={linkGame}
+                onChange={(e) => setLinkGame(e.target.value)}
+                className="w-full rounded-xl bg-slate-950 border border-sky-500/40 px-3 py-2.5 text-sm text-white focus:outline-none focus:ring-2 focus:ring-[#ffd600]"
+              >
+                {SUPPORTED_GAMES.map((g) => (
+                  <option key={g} value={g}>
+                    {g}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {linkError ? <p className="text-xs text-red-300 font-semibold">{linkError}</p> : null}
+
+            <button
+              type="submit"
+              disabled={savingLink}
+              className="w-full gold-action rounded-xl py-3 text-sm font-extrabold disabled:opacity-60"
+            >
+              {savingLink
+                ? 'Inahifadhi…'
+                : editingLinkId
+                  ? 'Hifadhi Mabadiliko'
+                  : 'Weka Live Link Sasa'}
+            </button>
+          </form>
+        </div>
+      ) : null}
+
+      {/* Embedded YouTube Live Player Modal */}
+      {watchingExternal && watchingExternal.platform === 'youtube' && watchingExternal.embedId ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 p-3">
+          <div className="navy-panel w-full max-w-2xl rounded-2xl overflow-hidden">
+            <div className="px-4 py-3 border-b border-sky-500/30 bg-[#05163d] flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <h3 className="text-sm font-extrabold text-white truncate">{watchingExternal.title}</h3>
+                <p className="text-[11px] text-sky-300 truncate">
+                  {watchingExternal.hostName} · YouTube Live
+                </p>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <a
+                  href={watchingExternal.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="blue-action rounded-lg px-2.5 py-1.5 text-[11px] font-bold inline-flex items-center gap-1"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                  YouTube
+                </a>
+                <button
+                  type="button"
+                  onClick={() => setWatchingExternal(null)}
+                  className="w-8 h-8 rounded-full bg-slate-800 text-white flex items-center justify-center"
+                  aria-label="Funga video"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+            <div className="aspect-video bg-black">
+              <iframe
+                src={youtubeEmbedUrl(watchingExternal.embedId)}
+                title={watchingExternal.title}
+                className="w-full h-full border-0"
+                allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
+                allowFullScreen
+              />
             </div>
           </div>
         </div>
